@@ -19,7 +19,7 @@ public interface UserDOMapper {
 
     int updateByPrimaryKey(UserDO record);
 
-    @Select("select id,password from t_user where phone = #{phone}")
+    @Select("select id,password from t_user where phone = #{phone} and status = 0 and is_deleted = 0")
     UserDO selectByPhone(String phone);
 
     List<UserDO> selectUserByIds(@Param("ids") List<Long> ids);

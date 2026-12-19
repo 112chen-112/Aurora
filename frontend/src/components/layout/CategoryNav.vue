@@ -31,7 +31,7 @@
 </template>
 
 <script setup>
-import { ref, onMounted } from 'vue'
+import { computed } from 'vue'
 import { useChannelStore } from '@/stores/channel'
 
 const props = defineProps({
@@ -44,7 +44,7 @@ const props = defineProps({
 const emit = defineEmits(['channel-change'])
 
 const channelStore = useChannelStore()
-const channels = ref([])
+const channels = computed(() => channelStore.channels)
 
 // 处理频道点击
 const handleChannelClick = (channelId) => {
@@ -52,17 +52,6 @@ const handleChannelClick = (channelId) => {
   emit('channel-change', channelId)
 }
 
-// 组件挂载时获取频道列表
-onMounted(async () => {
-  // 如果 store 中已有频道数据，直接使用
-  if (channelStore.channels.length > 0) {
-    channels.value = channelStore.channels
-  } else {
-    // 否则获取频道数据
-    await channelStore.loadChannels()
-    channels.value = channelStore.channels
-  }
-})
 </script>
 
 <style scoped>

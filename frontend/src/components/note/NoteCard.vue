@@ -51,6 +51,7 @@
         </span>
         <button 
           class="flex items-center transition-colors group"
+          :disabled="pending" :aria-pressed="isLiked" aria-label="点赞"
           @click.stop="toggleLike"
         >
           <svg 
@@ -79,7 +80,7 @@
 
 <script setup>
 import { ref, computed, inject } from 'vue'
-import { likeNote, unlikeNote } from '@/api/note'
+import { likeNote, unlikeNote, isLikedAndCollectedData } from '@/api/note'
 import { message } from '@/utils/message'
 import { useUserStore } from '@/stores/user'
 
@@ -92,53 +93,40 @@ const props = defineProps({
   }
 })
 
-defineEmits(['click'])
-
-// 点赞状态
-const isLiked = ref(false)
-const likeCount = ref(props.note.likeTotal)
-
-
-// 登录状态控制
-const isLoggedIn = computed(() => !!userStore.token)
+const emit = defineEmits(['click', 'changed'])
+const isLiked = computed(() => Boolean(Number(props.note.liked)))
+const likeCount = computed(() => props.note.likeTotal ?? 0)
+const pending = ref(false)
 const showLoginModal = inject('showLoginModal')
 
-// 切换点赞状态
-const toggleLike = () => {
-  if (!isLoggedIn.value) {
+async function toggleLike() {
+  if (!userStore.token) {
     showLoginModal.value = true
     return
   }
-
-
-  // 更新点赞数
-  if (!isLiked.value) {
-    likeNote(props.note.id).then(res => {
-      console.log('点赞了, ' + props.note.id)
-      if (res.success) {
-        // 如果是数字，就加1
-        if (!isNaN(likeCount.value)) {
-          likeCount.value = parseInt(likeCount.value) + 1
-        }
-      } else {
-        message.show(res.message)
-      }
+  if (pending.value) return
+  pending.value = true
+  try {
+    const { id } = props.note
+    let liked = isLiked.value
+    // 搜索索引没有个人互动状态，首次操作前查询。
+    if (props.note.liked == null) {
+      const state = await isLikedAndCollectedData(id)
+      if (!state.success) return message.show(state.message)
+      liked = state.data.isLiked
+    }
+    const res = await (liked ? unlikeNote(id) : likeNote(id))
+    if (!res.success) return message.show(res.message)
+    const count = Number(likeCount.value)
+    emit('changed', {
+      id, liked: !liked,
+      likeTotal: Number.isFinite(count) ? Math.max(0, count + (liked ? -1 : 1)) : likeCount.value
     })
-    
-  } else {
-    unlikeNote(props.note.id).then(res => {
-      console.log('取消点赞了, ' + props.note.id)
-      if (res.success) {
-        // 如果是数字，就减1
-        if (!isNaN(likeCount.value)) {
-          likeCount.value = Math.max(0, parseInt(likeCount.value) - 1)
-        }
-      } else {
-        message.show(res.message)
-      }
-    })
+  } catch {
+    // 请求失败时保持原值。
+  } finally {
+    pending.value = false
   }
-  isLiked.value = !isLiked.value
 }
 </script>
 

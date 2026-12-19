@@ -80,7 +80,7 @@
               </div>
 
               <div class="user-content">
-                    <span>小哈书号：{{ profile.xiaohashuId }}</span>
+                    <span>社区号：{{ profile.xiaohashuId }}</span>
                     <span class="mx-2">|</span>
                     <span>IP属地：中国</span>
                   </div>
@@ -126,8 +126,8 @@
         <TabNav
           v-model="activeTab"
           :tabs="[
-            { key: 'notes', label: '笔记', count: '208' },
-            { key: 'collect', label: '收藏', count: '317' },
+            { key: 'notes', label: '笔记', count: profile.noteTotal ?? 0 },
+            { key: 'collect', label: '收藏', count: profile.collectTotal ?? 0 },
             { key: 'like', label: '赞过' }
           ]"
         />
@@ -143,7 +143,7 @@
                   :key="note.id" 
                   class="masonry-item"
                 >
-                  <NoteCard 
+                  <NoteCard @changed="applyNoteChange"
                     :note="note" 
                     @click="onNoteClick"
                   />
@@ -172,7 +172,7 @@
                     :key="note.id" 
                     class="masonry-item"
                   >
-                    <NoteCard 
+                    <NoteCard @changed="applyNoteChange"
                       :note="note" 
                       @click="onNoteClick"
                     />
@@ -198,7 +198,7 @@
                     :key="note.id" 
                     class="masonry-item"
                   >
-                    <NoteCard 
+                    <NoteCard @changed="applyNoteChange"
                       :note="note" 
                       @click="onNoteClick"
                     />
@@ -218,12 +218,12 @@
       <!-- 底线提示 -->
     <div v-if="notes.length > 0 && !hasMore" class="bottom-line">
       <div class="line"></div>
-      <div class="text">小哈是有底线的</div>
+      <div class="text">已显示全部内容</div>
       <div class="line"></div>
       </div>
 
           <!-- 笔记详情模态框 -->
-          <NoteDetailModal 
+          <NoteDetailModal @changed="applyNoteChange"
             v-model:visible="showModal"
             :note="selectedNote"
           />
@@ -238,6 +238,7 @@
 </template>
 
 <script setup>
+import { useNoteChanges } from '@/composables/useNoteChanges'
 import { ref, onMounted, onUnmounted, computed, watch, inject } from 'vue'
 import TabNav from '@/components/common/TabNav.vue'
 import NoteCard from '@/components/note/NoteCard.vue'
@@ -259,6 +260,7 @@ const activeTab = ref('notes')
 
 // 笔记数据
 const notes = ref([])
+const applyNoteChange = useNoteChanges(notes)
 const currPageNo = ref(1)
 
 

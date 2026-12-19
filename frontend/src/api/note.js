@@ -48,3 +48,14 @@ export function getProfileNotePageList(type, userId, pageNo) {
     return axios.post(`${API_PREFIX}/profile/note/list`, {type, userId, pageNo})
 }
 
+export function updateNote(note) {
+    return axios.post(`${API_PREFIX}/note/update`, note)
+}
+
+export function deleteNote(id) {
+    return axios.post(`${API_PREFIX}/note/delete`, { id })
+}
+
+export function getOverview() {
+    return axios.post(`${API_PREFIX}/analytics/overview`)
+}

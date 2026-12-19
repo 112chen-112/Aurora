@@ -61,8 +61,6 @@ public class VerificationCodeServiceImpl implements VerificationCodeService {
 
         redisTemplate.opsForValue().set(key,verificationCode,3, TimeUnit.MINUTES);
 
-        //写日志
-        log.info("==> 手机号: {}, 已发送验证码：【{}】", phone, verificationCode);
         return Response.success();
     }
 

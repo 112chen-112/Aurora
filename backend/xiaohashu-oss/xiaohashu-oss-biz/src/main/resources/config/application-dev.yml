@@ -2,8 +2,10 @@
 # minio
 #=================================================================
 storage:
+  type: ${STORAGE_TYPE:minio}
+  bucket: ${STORAGE_BUCKET:xiaohashu-calvin}
   minio:
-    endpoint: http://127.0.0.1:9000
+    endpoint: ${MINIO_ENDPOINT:http://127.0.0.1:9000}
     accessKey: "${MINIO_ACCESS_KEY:}"
     secretKey: "${MINIO_SECRET_KEY:}"
 

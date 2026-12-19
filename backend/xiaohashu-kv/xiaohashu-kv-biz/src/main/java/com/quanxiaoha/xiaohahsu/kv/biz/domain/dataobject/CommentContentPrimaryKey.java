@@ -18,13 +18,13 @@ import java.util.UUID;
 @PrimaryKeyClass
 public class CommentContentPrimaryKey {
 
-    @PrimaryKeyColumn(name = "note_id", type = PrimaryKeyType.PARTITIONED)
+    @PrimaryKeyColumn(name = "note_id", ordinal = 0, type = PrimaryKeyType.PARTITIONED)
     private Long noteId; // 分区键1
 
-    @PrimaryKeyColumn(name = "year_month", type = PrimaryKeyType.PARTITIONED)
+    @PrimaryKeyColumn(name = "year_month", ordinal = 1, type = PrimaryKeyType.PARTITIONED)
     private String yearMonth; // 分区键2
 
-    @PrimaryKeyColumn(name = "content_id", type = PrimaryKeyType.CLUSTERED)
+    @PrimaryKeyColumn(name = "content_id", ordinal = 2, type = PrimaryKeyType.CLUSTERED)
     private UUID contentId; // 聚簇键
 
 }

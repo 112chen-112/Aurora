@@ -18,6 +18,7 @@ import org.springframework.data.cassandra.core.CassandraTemplate;
 import org.springframework.stereotype.Service;
 
 import java.util.List;
+import java.util.stream.Collectors;
 import java.util.UUID;
 
 @Service
@@ -59,14 +60,14 @@ public class CommentContentServiceImpl implements CommentContentService {
         List<FindCommentContentReqDTO> commentContentKeys = batchFindCommentContentReqDTO.getCommentContentKeys();
         Long noteId = batchFindCommentContentReqDTO.getNoteId();
 
-        List<String> yearMonths = commentContentKeys.stream().map(FindCommentContentReqDTO::getYearMonth).distinct().toList();
-        List<UUID> contentIds = commentContentKeys.stream().map(k->UUID.fromString(k.getContentId()))
-                .distinct().toList();
-        List<CommentContentDO> commentContentDOS = commentContentRepository.findByPrimaryKeyNoteIdAndPrimaryKeyYearMonthAndPrimaryKeyContentIdIn(
-                noteId,
-                yearMonths,
-                contentIds
-        );
+        // Cassandra 的分区键是 (note_id, year_month)。每次只读取一个分区的 UUID。
+        var byMonth = commentContentKeys.stream().collect(Collectors.groupingBy(FindCommentContentReqDTO::getYearMonth));
+        List<CommentContentDO> commentContentDOS = Lists.newArrayList();
+        byMonth.forEach((month, keys) -> {
+            var ids = keys.stream().map(k -> UUID.fromString(k.getContentId())).distinct().toList();
+            commentContentDOS.addAll(commentContentRepository
+                    .findByPrimaryKeyNoteIdAndPrimaryKeyYearMonthAndPrimaryKeyContentIdIn(noteId, month, ids));
+        });
 
         List<FindCommentContentRspDTO> r = Lists.newArrayList();
         if(CollUtil.isNotEmpty(commentContentDOS))

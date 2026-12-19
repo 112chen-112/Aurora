@@ -2,6 +2,14 @@
 
 Aurora 是一个内容分享社区，支持笔记、评论、点赞、收藏、关注和搜索。本仓库用于数据库课程小组协作，沿用原小哈书工程的 Java 包名、Maven 模块名、数据库名和服务名。
 
+## 课程版入口
+
+本地课程版以 GitHub 提交 `8464534` 为基础，参考了 2025 年 4 月 4 日小哈书代码包中的接口和表结构。原工程来自[犬小哈实战专栏](https://www.quanxiaoha.com/column/)。请在课程报告中说明来源、沿用部分和组内实际完成的改造。
+
+- [项目结构、压缩包对照、E-R 图与验证步骤](docs/课程版结构与验证.md)
+- [课程表结构升级](database/mysql/05-campus-schema.sql) · [本地演示数据](database/mysql/06-campus-demo.sql) · [多表查询](database/mysql/07-campus-queries.sql)
+- [前端运行与交互](frontend/README.md) · [数据库回归测试](tests/mysql_check.py)
+
 ## 从这里开始
 
 1. 使用 JDK 17 或更高版本和 Maven 3.9，在 IDEA 中打开 `backend/pom.xml`。在仓库根目录执行 `mvn -f backend/pom.xml -DskipTests compile` 编译后端。
@@ -14,18 +22,20 @@ Aurora 是一个内容分享社区，支持笔记、评论、点赞、收藏、�
 
 | 目录 | 用法 |
 | --- | --- |
-| [MySQL](database/mysql) | 依次运行 01、02、03，最后用 04 检查查询结果。01 包含 18 张业务及支撑表，02 是 Leaf 发号服务的表，03 是一次性演示数据。 |
+| [MySQL](database/mysql) | 空白开发库按 01 → 02 → 03 → 04 → 05 → 06 → 07 执行。05 是课程版必需的一次性变更，06 仅供导入了 03 的空白样例库使用。已有数据库请先阅读升级说明。 |
 | [Cassandra](database/cassandra) | 用 cqlsh 依次运行 schema.cql 和 demo.cql。笔记正文的 UUID 对应 MySQL 的 t_note.content_uuid。按单节点开发环境配置。 |
 | [Redis](database/redis) | 在独立的 0 号库执行 init.redis 中的命令。用 `ZRANGE user:note:likes:102 0 -1` 检查，应返回 201。点赞和收藏代码还使用 RedisBloom 的 BF 命令。 |
 | [Elasticsearch](database/elasticsearch) | 在空实例通过 PUT /note 与 PUT /user 分别加载同名 JSON 请求体。字段来自搜索模块，使用默认文本分析器。索引数据还需由搜索服务同步。 |
 
-MySQL 建表脚本根据 8.0.27 的表元数据还原，保留原主键、唯一约束和普通索引。原表未设置显式外键。按日生成的 21 张临时统计表不随仓库分发。Cassandra 和 Elasticsearch 的定义依据代码整理，需在目标环境验证。演示数据全部虚构，供查询和跨库关联使用，未配置可登录账号。
+课程库包含 19 张业务及支撑表、25 条外键、1 个核对视图，另有 Leaf 发号表。小样本包含 3 篇公开笔记、1 篇私密笔记及 2 条评论和回复。仅在全新的演示环境，可以使用 `19900000101`、`19900000102` 或 `19900000103` 和演示密码 `Aurora2026!` 登录。勿将演示数据用于对外服务。
+
+可选的 [批量数据](database/optional/scale-demo.sql) 在小样本验证完成后运行一次。导入后共有 103 个用户、303 篇公开笔记、1 篇私密笔记。追加笔记均为有封面、无正文的测试数据。
 
 ## 联调与分工
 
 - 用户和笔记服务依赖 MySQL、Redis 和服务发现。发号服务还需 Leaf 数据库和 ZooKeeper，正文由 KV 服务访问 Cassandra，异步消息通过 RocketMQ 传递。
 - 文件上传可使用 MinIO。搜索服务需要 Elasticsearch，增量同步涉及 Canal。数据校对涉及 XXL-JOB。按需要开启模块。
-- 当前仓库包含前端、后端源码和数据库脚本。小组还需补充 Docker Compose、运行环境联调、课程设计报告与演示材料。优先验证发笔记、读详情和评论，再测试搜索和异步统计。
+- 当前仓库包含前端、后端源码和数据库脚本。小组还需验证真实运行环境，整理课程设计报告与演示材料。优先验证发笔记、读详情和评论，再测试搜索和异步统计。
 
 ## 协作
 

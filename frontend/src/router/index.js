@@ -15,6 +15,11 @@ const router = createRouter({
           component: () => import('@/views/Discover.vue')
         },
         {
+          path: '/overview',
+          name: 'Overview',
+          component: () => import('@/views/Overview.vue')
+        },
+        {
           path: '/notifications',
           name: 'Notifications',
           component: () => import('@/views/Notifications.vue')

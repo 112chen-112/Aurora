@@ -142,7 +142,7 @@
       <!-- 瀑布流布局 -->
       <div v-if="activeTab !== 'users'" class="masonry-container">
         <div v-for="note in searchResults" :key="note.id" class="masonry-item">
-          <NoteCard :note="note" @click="onNoteClick" />
+          <NoteCard @changed="applyNoteChange" :note="note" @click="onNoteClick" />
         </div>
       </div>
 
@@ -173,7 +173,7 @@
     </div>
 
     <!-- 笔记详情模态框 -->
-    <NoteDetailModal 
+    <NoteDetailModal @changed="applyNoteChange"
       v-model:visible="showModal"
       :note="selectedNote"
     />
@@ -181,6 +181,7 @@
 </template>
 
 <script setup>
+import { useNoteChanges } from '@/composables/useNoteChanges'
 import { ref, onMounted, onUnmounted, watch, computed } from 'vue'
 import { useRoute } from 'vue-router'
 import NoteCard from '@/components/note/NoteCard.vue'
@@ -277,6 +278,7 @@ const applyFilters = () => {
 const keyword = computed(() => route.query.keyword || '')
 
 const searchResults = ref([])
+const applyNoteChange = useNoteChanges(searchResults)
 const isLoading = ref(false)
 const hasMore = ref(true)
 const currPageNo = ref(1)

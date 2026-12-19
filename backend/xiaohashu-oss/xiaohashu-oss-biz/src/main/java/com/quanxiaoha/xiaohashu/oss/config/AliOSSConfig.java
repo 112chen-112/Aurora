@@ -7,6 +7,7 @@ import com.aliyun.oss.common.auth.DefaultCredentialProvider;
 import jakarta.annotation.Resource;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.context.annotation.Lazy;
 
 @Configuration
 public class AliOSSConfig {
@@ -14,6 +15,7 @@ public class AliOSSConfig {
     @Resource
     private AliOssProperties aliOssProperties;
 
+    @Lazy
     @Bean
     public OSS aliyunOSSClient() {
         // 设置访问凭证

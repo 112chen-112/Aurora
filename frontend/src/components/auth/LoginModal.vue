@@ -24,7 +24,7 @@
 
         <!-- 登录内容 -->
         <div class="text-center px-[72px] py-10">
-          <h2 class="text-[18px] font-bold mb-12">手机号登录</h2>
+          <h2 class="text-[18px] font-bold mb-12">登录极光社区</h2>
           
           <!-- 手机号输入 -->
           <div class="relative mb-4">
@@ -44,7 +44,10 @@
             </div>
           </div>
 
-          <!-- 验证码输入 -->
+          <input v-if="passwordMode" v-model="password" type="password"
+            placeholder="输入密码" autocomplete="current-password" @keyup.enter="handleLogin"
+            class="w-full h-12 px-4 rounded-3xl bg-[#f4f4f4] outline-none focus:ring-2 focus:ring-rose-200">
+          <template v-else>
           <div class="relative mb-8">
             <div class="flex items-center bg-[#f4f4f4] rounded-3xl h-[48px] px-4">
               <input 
@@ -67,10 +70,13 @@
           </div>
 
           <!-- 登录按钮 -->
+          </template>
+          <button type="button" class="mt-3 text-sm text-gray-600 cursor-pointer"
+            @click="passwordMode = !passwordMode">{{ passwordMode ? '改用验证码登录' : '改用密码登录' }}</button>
           <button 
             class="w-full bg-[#ff2442] text-white rounded-full h-[48px] text-[16px] cursor-pointer
             font-bold hover:bg-opacity-90 mt-5"
-            @click="handleLogin"
+            :disabled="submitting" @click="handleLogin"
           >
             登录
           </button>
@@ -90,7 +96,7 @@
 
           <!-- 新用户提示 -->
           <div class="mt-8 text-[14px] text-gray-500">
-            新用户可直接登录
+            请使用已初始化的账号进行课程演示
           </div>
         </div>
       </div>
@@ -127,6 +133,9 @@ const emit = defineEmits(['update:visible'])
 const phone = ref('')
 const formattedPhone = ref('')
 const code = ref('')
+const password = ref('')
+const passwordMode = ref(true)
+const submitting = ref(false)
 const agreeTerms = ref(false)
 
 const modalRef = ref(null)
@@ -138,6 +147,8 @@ const countdown = ref(0)
 let timer = null
 
 const onClose = () => {
+  password.value = ''
+  code.value = ''
   emit('update:visible', false)
 }
 
@@ -204,38 +215,32 @@ const handleConfirmTerms = () => {
 }
 
 // 执行登录
-const doLogin = () => {
-  if (!isPhoneValid.value) {
-    message.show('请输入正确的手机号')
-    return
-  }
-  
-  if (!code.value || code.value.length !== 6) {
-    message.show('请输入正确的验证码')
-    return
-  }
-  
-  // 调用登录接口
-  login({phone: phone.value, code: code.value, type: 1}).then(res => {
-    console.log(res)
-    if (!res.success) {
-      message.show('验证码错误')
-      return
-    }
-
-    // 存储 token
+const doLogin = async () => {
+  if (submitting.value) return
+  if (!isPhoneValid.value) return message.show('请输入正确的手机号')
+  if (passwordMode.value && !password.value) return message.show('请输入密码')
+  if (!passwordMode.value && code.value.length !== 6) return message.show('请输入六位验证码')
+  submitting.value = true
+  try {
+    const credentials = passwordMode.value
+      ? { phone: phone.value, password: password.value, type: 2 }
+      : { phone: phone.value, code: code.value, type: 1 }
+    const res = await login(credentials)
+    if (!res.success || !res.data) return message.show(res.message || '登录失败')
     userStore.setToken(res.data)
-
-    // 获取用户基本信息
-    getUserProfile().then(res => {
-      if (res.success) {
-        userStore.setProfile(res.data)
-      }
-    })
-    
+    const details = await getUserProfile()
+    if (!details.success || !details.data) {
+      userStore.logout()
+      return message.show(details.message || '读取用户资料失败')
+    }
+    userStore.setProfile(details.data)
     message.show('登录成功')
-    onClose() // 关闭登录框
-  })
+    onClose()
+  } catch {
+    userStore.logout()
+  } finally {
+    submitting.value = false
+  }
 }
 
 const onBeforeEnter = (el) => {

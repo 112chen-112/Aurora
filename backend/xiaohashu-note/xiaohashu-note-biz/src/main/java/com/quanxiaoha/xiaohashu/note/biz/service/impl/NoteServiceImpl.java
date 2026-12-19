@@ -23,7 +23,9 @@ import com.quanxiaoha.xiaohashu.note.biz.domain.dataobject.NoteLikeDO;
 import com.quanxiaoha.xiaohashu.note.biz.domain.mapper.NoteCollectionDOMapper;
 import com.quanxiaoha.xiaohashu.note.biz.domain.mapper.NoteDOMapper;
 import com.quanxiaoha.xiaohashu.note.biz.domain.mapper.NoteLikeDOMapper;
-import com.quanxiaoha.xiaohashu.note.biz.domain.mapper.TopicDOMapper;
+import com.quanxiaoha.xiaohashu.note.biz.service.NoteCatalog;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 import com.quanxiaoha.xiaohashu.note.biz.enums.*;
 import com.quanxiaoha.xiaohashu.note.biz.model.dto.CollectUnCollectNoteMqDTO;
 import com.quanxiaoha.xiaohashu.note.biz.model.dto.LikeAndUnLikeNoteMqDTO;
@@ -75,7 +77,7 @@ public class NoteServiceImpl implements NoteService {
     private KeyValueRpcService keyValueRpcService;
 
     @Resource
-    private TopicDOMapper topicDOMapper;
+    private NoteCatalog catalog;
 
     @Resource
     private NoteDOMapper noteDOMapper;
@@ -141,23 +143,11 @@ public class NoteServiceImpl implements NoteService {
             }
         }
 
-        //处理完成后，生成笔记内容的uuid，然后如果笔记内容不为空，就存入kv
+        Long channelId = publishNoteReqVO.getChannelId();
+        var topics = catalog.resolveForPublish(publishNoteReqVO);
         String snowflakeId = idGeneratorRpcService.getSnowflakeId();
-        String contentUuid = null;
-        String content;
-        if(!(isContentEmpty = StringUtils.isBlank(content = publishNoteReqVO.getContent())))
-        {
-            contentUuid = UUID.randomUUID().toString();
-            Preconditions.checkArgument(keyValueRpcService.saveNoteContent(contentUuid, content),"笔记加入KV存储失败！");
-        }
-        //如果笔记有关联topic，查询对应的topic name并构造笔记DO，入库
-
-        String topicName = null;
-        Long topicId = null;
-        if(!Objects.isNull(topicId = publishNoteReqVO.getTopicId()))
-        {
-            topicName = topicDOMapper.selectTopicNameById(topicId);
-        }
+        String contentUuid = storeContent(publishNoteReqVO.getContent(), null);
+        isContentEmpty = contentUuid == null;
 
         NoteDO noteDO = NoteDO.builder()
                 .id(Long.valueOf(snowflakeId))
@@ -171,22 +161,16 @@ public class NoteServiceImpl implements NoteService {
                 .imgUris(imgStr)
                 .videoUri(videoUri)
                 .status(StatusEnum.ENABLE.getValue())
-                .topicId(topicId)
-                .topicName(topicName)
+                .channelId(channelId)
+                .topicId(topics.isEmpty() ? null : topics.get(0).id())
+                .topicName(topics.isEmpty() ? null : topics.get(0).name())
                 .type(publishNoteReqVO.getType())
                 .visible(NoteVisibleEnum.PUBLIC.getCode())
                 .build();
 
-        try{
-            noteDOMapper.insert(noteDO);
-        }
-        catch (Exception e)
-        {
-            // RPC: 笔记保存失败，则删除笔记内容
-            log.error("==> 笔记存储失败", e);
-            if(!isContentEmpty) keyValueRpcService.deleteNoteContent(contentUuid);
-            return Response.fail(ResponseCodeEnum.SYSTEM_ERROR.getErrorCode(), "发布失败，请稍后重试");
-        }
+        noteDOMapper.insert(noteDO);
+        catalog.bind(noteDO.getId(),channelId,topics);
+        catalog.initializeCount(noteDO.getId());
 
         NoteOperateMqDTO n = NoteOperateMqDTO.builder()
                 .noteId(noteDO.getId())
@@ -209,7 +193,7 @@ public class NoteServiceImpl implements NoteService {
         });
 
 
-        return Response.success();
+        return Response.success(snowflakeId);
     }
 
 
@@ -228,6 +212,7 @@ public class NoteServiceImpl implements NoteService {
 
         Long currentUserId = LoginUserContextHolder.getUserId();
         Long noteId = findNoteDetailReqVO.getId();
+        catalog.requireReadable(noteId,currentUserId);
         //本地缓存
         String findNoteDetailRspVOStrLocalCache = LOCAL_CACHE.getIfPresent(noteId);
         if(StringUtils.isNotBlank(findNoteDetailRspVOStrLocalCache))
@@ -236,7 +221,7 @@ public class NoteServiceImpl implements NoteService {
             if(Objects.nonNull(vo))
             {
                 checkVisibility(vo.getVisible(),currentUserId,vo.getCreatorId());
-                return Response.success(vo);
+                return Response.success(catalog.enrich(vo));
             }
 
         }
@@ -253,7 +238,8 @@ public class NoteServiceImpl implements NoteService {
             }
             LOCAL_CACHE.put(noteId,
                     Objects.isNull(findNoteDetailRespVO) ? "null" : JsonUtil.toJsonString(findNoteDetailRespVO));
-            return Response.success(findNoteDetailRespVO);
+            if (findNoteDetailRespVO==null) throw new BizException(ResponseCodeEnum.NOTE_NOT_FOUND);
+            return Response.success(catalog.enrich(findNoteDetailRespVO));
         }
         //如果没有，就查库
         NoteDO noteDO = noteDOMapper.selectByPrimaryKey(noteId);
@@ -326,12 +312,13 @@ public class NoteServiceImpl implements NoteService {
             throw new BizException(ResponseCodeEnum.SYSTEM_ERROR);
         }
         //查库不写本地缓存，如果写了的话，本地缓存也得延迟双删才行
+        String cachedDetail = JsonUtil.toJsonString(vo);
         taskExecutor.submit(()->{
             long expireSeconds = 60*60*24 + RandomUtil.randomInt(60*60*24);
-            redisTemplate.opsForValue().set(noteDetailRedisKey,JsonUtil.toJsonString(vo),
+            redisTemplate.opsForValue().set(noteDetailRedisKey,cachedDetail,
                     expireSeconds,TimeUnit.SECONDS);
         });
-        return Response.success(vo);
+        return Response.success(catalog.enrich(vo));
 
     }
 
@@ -355,6 +342,7 @@ public class NoteServiceImpl implements NoteService {
     public Response<?> updateNote(UpdateNoteReqVO updateNoteReqVO) {
         Long noteId = updateNoteReqVO.getId();
         Long userId = LoginUserContextHolder.getUserId();
+        catalog.lockForEdit(noteId,userId);
 
         Integer type = updateNoteReqVO.getType();
         NoteTypeEnum noteTypeEnum = NoteTypeEnum.valueOf(type);
@@ -397,85 +385,64 @@ public class NoteServiceImpl implements NoteService {
 
         }
 
-        Long topicId = updateNoteReqVO.getTopicId();
-        String topicName = null;
-        if(Objects.nonNull(topicId))
-        {
-            topicName = topicDOMapper.selectTopicNameById(topicId);
-            if(StringUtils.isBlank(topicName))
-            {
-                throw new BizException(ResponseCodeEnum.TOPIC_NOT_FOUND);
-            }
-        }
-        String content = updateNoteReqVO.getContent();
-        String noteRedisKey = RedisKeyConstants.buildNoteDetailKey(noteId);
-        //删redis缓存
-        redisTemplate.delete(noteRedisKey);
+        Long channelId = updateNoteReqVO.getChannelId()==null ? n.getChannelId() : updateNoteReqVO.getChannelId();
+        boolean preserveTopics = updateNoteReqVO.getTopicIds()==null && updateNoteReqVO.getNewTopicNames()==null
+                && updateNoteReqVO.getTopicId()==null;
+        var topics = preserveTopics ? catalog.topics(noteId) : catalog.resolve(channelId,
+                updateNoteReqVO.getTopicIds(),updateNoteReqVO.getNewTopicNames(),updateNoteReqVO.getTopicId());
+        String uuid = storeContent(updateNoteReqVO.getContent(), n.getContentUuid());
         NoteDO noteDO = NoteDO.builder()
-                .id(noteId)
-                .isContentEmpty(StringUtils.isBlank(content))
-                .imgUris(imgUris)
-                .title(updateNoteReqVO.getTitle())
-                .topicId(updateNoteReqVO.getTopicId())
-                .topicName(topicName)
-                .type(type)
-                .updateTime(LocalDateTime.now())
-                .videoUri(videoUri)
-                .build();
+                .id(noteId).title(updateNoteReqVO.getTitle()).type(type)
+                .isContentEmpty(uuid==null).contentUuid(uuid)
+                .imgUris(imgUris).videoUri(videoUri).channelId(channelId)
+                .topicId(topics.isEmpty() ? null : topics.get(0).id())
+                .topicName(topics.isEmpty() ? null : topics.get(0).name())
+                .updateTime(LocalDateTime.now()).build();
+        if (noteDOMapper.updateByPrimaryKey(noteDO)!=1) throw new BizException(ResponseCodeEnum.NOTE_UPDATE_FAIL);
+        catalog.bind(noteId,channelId,topics);
+        invalidateAfterCommit(noteId);
+        return Response.success();
+    }
 
-        //update数据库
-        noteDOMapper.updateByPrimaryKey(noteDO);
-
-
-
-
-
-        //redis采用延迟双删策略，写库之后的删除用mq异步删除。
-//        redisTemplate.delete(noteRedisKey);
-
-        Message<String> message = MessageBuilder.withPayload(String.valueOf(noteId)).build();
-        rocketMQTemplate.asyncSend(MQConstants.TOPIC_DELAY_DELETE_NOTE_REDIS_CACHE, message,
-                new SendCallback() {
-                    @Override
-                    public void onSuccess(SendResult sendResult) {
-                        log.info("## 延时删除 Redis 笔记缓存消息发送成功...");
+    // 先写新版本，MySQL 提交后才清理旧正文。回滚时旧 UUID 仍指向原内容。
+    private String storeContent(String content, String previous) {
+        String next = StringUtils.isBlank(content) ? null : UUID.randomUUID().toString();
+        TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+            @Override public void afterCompletion(int state) {
+                if (state==STATUS_UNKNOWN) return;
+                String obsolete = state==STATUS_COMMITTED ? previous : next;
+                if (StringUtils.isNotBlank(obsolete)) {
+                    try {
+                        if (!keyValueRpcService.deleteNoteContent(obsolete)) log.warn("正文待清理 {}",obsolete);
+                    } catch (Exception e) {
+                        log.warn("正文清理失败 {}",obsolete,e);
                     }
-
-                    @Override
-                    public void onException(Throwable e) {
-                        log.error("## 延时删除 Redis 笔记缓存消息发送失败...", e);
-                    }
-                },
-                3000, // 超时时间(毫秒)
-                1 // 延迟级别，1 表示延时 1s
-        );
-
-        //此处原本是删除本地缓存，但是在多实例情况下会出现缓存不一致的情况，改成mq发送删除信息
-//        LOCAL_CACHE.invalidate(noteId);
-        //同步发送信息
-        rocketMQTemplate.syncSend(MQConstants.TOPIC_DELETE_NOTE_LOCAL_CACHE,noteId);
-
-
-        NoteDO newNote = noteDOMapper.selectByPrimaryKey(noteId);
-        String contentUuid = newNote.getContentUuid();
-
-        boolean isUpdateContentSuccess = false;
-        if(StringUtils.isBlank(content))
-        {
-            isUpdateContentSuccess = keyValueRpcService.deleteNoteContent(contentUuid);
-
-        }else {
-
-            contentUuid = StringUtils.isBlank(contentUuid)?UUID.randomUUID().toString():contentUuid;
-            isUpdateContentSuccess = keyValueRpcService.saveNoteContent(contentUuid,content);
-        }
-
-        // 如果更新失败，抛出业务异常，回滚事务
-        if (!isUpdateContentSuccess) {
+                }
+            }
+        });
+        if (next!=null && !keyValueRpcService.saveNoteContent(next,content)) {
             throw new BizException(ResponseCodeEnum.NOTE_UPDATE_FAIL);
         }
+        return next;
+    }
 
-        return Response.success();
+    private void invalidateAfterCommit(Long id) {
+        TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+            @Override public void afterCommit() {
+                LOCAL_CACHE.invalidate(id);
+                try {
+                    redisTemplate.delete(RedisKeyConstants.buildNoteDetailKey(id));
+                    rocketMQTemplate.syncSend(MQConstants.TOPIC_DELETE_NOTE_LOCAL_CACHE,id);
+                    rocketMQTemplate.asyncSend(MQConstants.TOPIC_DELAY_DELETE_NOTE_REDIS_CACHE,
+                            MessageBuilder.withPayload(id.toString()).build(), new SendCallback() {
+                                public void onSuccess(SendResult result) { }
+                                public void onException(Throwable e) { log.warn("延迟清理失败 {}",id,e); }
+                            },3000,1);
+                } catch (Exception e) {
+                    log.warn("笔记已提交，缓存待清理 {}",id,e);
+                }
+            }
+        });
     }
 
     @Override
@@ -489,10 +456,12 @@ public class NoteServiceImpl implements NoteService {
      * @return
      */
     @Override
+    @Transactional(rollbackFor = Exception.class)
     public Response<?> deleteNote(DeleteNoteReqVO deleteNoteReqVO) {
 
         Long noteId = deleteNoteReqVO.getId();
         Long userId = LoginUserContextHolder.getUserId();
+        catalog.lockForEdit(noteId,userId);
 
         NoteDO n = noteDOMapper.selectByPrimaryKey(noteId);
         if(Objects.isNull(n))
@@ -511,12 +480,7 @@ public class NoteServiceImpl implements NoteService {
         {
             throw new BizException(ResponseCodeEnum.NOTE_NOT_FOUND);
         }
-        //这里删一次
-        redisTemplate.delete(RedisKeyConstants.buildNoteDetailKey(noteId));
-        //然后发一条延迟消息，延迟再删
-        rocketMQTemplate.syncSend(MQConstants.TOPIC_DELETE_NOTE_LOCAL_CACHE,noteId);
-        log.info("====> MQ：删除笔记本地缓存发送成功...");
-
+        invalidateAfterCommit(noteId);
         String destination = MQConstants.TOPIC_NOTE_OPERATE+":"+MQConstants.TAG_DELETE_NOTE;
         NoteOperateMqDTO dto = NoteOperateMqDTO.builder()
                 .noteId(noteId)
@@ -685,8 +649,8 @@ public class NoteServiceImpl implements NoteService {
         script.setScriptSource(new ResourceScriptSource
                 (new ClassPathResource("lua/note_like_check_and_update_zset.lua")));//检查并更新zset的脚本
         script.setResultType(Long.class);
-        long expireSeconds = 60*60*24 + RandomUtil.randomInt(60*60*24);
-        result = redisTemplate.execute(script, Collections.singletonList(zSetKey), noteId, expireSeconds);
+
+        result = redisTemplate.execute(script, Collections.singletonList(zSetKey), noteId, DateUtil.LocalDateTime2Timestamp(LocalDateTime.now()));
 
         //
         //如果zset不存在，要重新初始化
@@ -721,7 +685,7 @@ public class NoteServiceImpl implements NoteService {
 
         Message<String> message = MessageBuilder.withPayload(JsonUtil.toJsonString(dto)).build();
         String destination = MQConstants.TOPIC_LIKE_OR_UNLIKE+":"+MQConstants.TAG_LIKE;
-        rocketMQTemplate.asyncSend(destination, message, new SendCallback() {
+        rocketMQTemplate.asyncSendOrderly(destination, message, userId + ":" + noteId, new SendCallback() {
             @Override
             public void onSuccess(SendResult sendResult) {
                 log.info("==> 【笔记点赞】MQ 发送成功，SendResult: {}", sendResult);
@@ -814,34 +778,10 @@ public class NoteServiceImpl implements NoteService {
      * @param noteId
      * @return
      */
-    private Long checkNoteExistAndGetCreatorId(Long noteId)
-    {
-        String s = LOCAL_CACHE.getIfPresent(noteId);
-
-        FindNoteDetailRespVO findNoteDetailRespVO = JsonUtil.parseObjects(s, FindNoteDetailRespVO.class);
-        if(Objects.isNull(findNoteDetailRespVO))
-        {
-            String key = RedisKeyConstants.buildNoteDetailKey(noteId);
-            s = redisTemplate.opsForValue().get(key);
-            findNoteDetailRespVO = JsonUtil.parseObjects(s,FindNoteDetailRespVO.class);
-            if(Objects.isNull(findNoteDetailRespVO))
-            {
-                int count = noteDOMapper.selectCountByNoteId(noteId);
-                if(count == 0) throw new BizException(ResponseCodeEnum.NOTE_NOT_FOUND);
-                //数据库存在，更新一下缓存
-                taskExecutor.submit(()->{
-                    findNoteDetailById(FindNoteDetailReqVO.builder().id(noteId).build());
-                });
-                return noteDOMapper.selectCreatorIdByNoteId(noteId);
-            }
-            return findNoteDetailRespVO.getCreatorId();
-        }
-
-
-
-        return findNoteDetailRespVO.getCreatorId();
+    private Long checkNoteExistAndGetCreatorId(Long noteId) {
+        catalog.requireReadable(noteId,LoginUserContextHolder.getUserId());
+        return noteDOMapper.selectCreatorIdByNoteId(noteId);
     }
-
 
     private void checkNoteExist(Long noteId) {
 
@@ -935,7 +875,7 @@ public class NoteServiceImpl implements NoteService {
 
         Message<String> message = MessageBuilder.withPayload(JsonUtil.toJsonString(dto)).build();
         String destination = MQConstants.TOPIC_LIKE_OR_UNLIKE + ":" + MQConstants.TAG_UNLIKE;
-        rocketMQTemplate.asyncSend(destination, message, new SendCallback() {
+        rocketMQTemplate.asyncSendOrderly(destination, message, userId + ":" + noteId, new SendCallback() {
             @Override
             public void onSuccess(SendResult sendResult) {
                 log.info("==> 【笔记取消点赞】MQ 发送成功，SendResult: {}", sendResult);
@@ -982,8 +922,11 @@ public class NoteServiceImpl implements NoteService {
                     //异步重建布隆过滤器
                     throw new BizException(ResponseCodeEnum.NOTE_ALREADY_COLLECTED);
                 }
-                //重建布隆
-//                buildNoteCollectBloom(userId);
+                // 首次收藏也要立即写入过滤器，避免刚收藏时被判断为未收藏。
+                var add = new DefaultRedisScript<Long>();
+                add.setScriptSource(new ResourceScriptSource(new ClassPathResource("lua/bloom_add_note_like_and_expire.lua")));
+                add.setResultType(Long.class);
+                redisTemplate.execute(add, Collections.singletonList(bloomKey), noteId, 86400L);
                 break;
             }
             case NOTE_COLLECTED -> {
@@ -1033,7 +976,7 @@ public class NoteServiceImpl implements NoteService {
                 .build();
         Message<String> message = MessageBuilder.withPayload(JsonUtil.toJsonString(dto)).build();
         String destination = MQConstants.TOPIC_COLLECT_OR_UNCOLLECT+":"+ MQConstants.TAG_COLLECT;
-        rocketMQTemplate.asyncSend(destination, message, new SendCallback() {
+        rocketMQTemplate.asyncSendOrderly(destination, message, userId + ":" + noteId, new SendCallback() {
             @Override
             public void onSuccess(SendResult sendResult) {
                 log.info("==> 【笔记收藏】MQ 发送成功，SendResult: {}", sendResult);
@@ -1164,7 +1107,7 @@ public class NoteServiceImpl implements NoteService {
                 .build();
         String destination = MQConstants.TOPIC_COLLECT_OR_UNCOLLECT+":"+MQConstants.TAG_UnCollect;
         Message<String> message = MessageBuilder.withPayload(JsonUtil.toJsonString(dto)).build();
-        rocketMQTemplate.asyncSend(destination, message, new SendCallback() {
+        rocketMQTemplate.asyncSendOrderly(destination, message, userId + ":" + noteId, new SendCallback() {
             @Override
             public void onSuccess(SendResult sendResult) {
                 log.info("==> 【笔记取消收藏】MQ 发送成功，SendResult: {}", sendResult);

@@ -39,9 +39,10 @@
             >
               <router-link :to="`/user/profile/${currNote.creatorId}`">
                       <img 
-                      :src="currNote.avatar" 
+                      v-if="currNote.avatar" :src="currNote.avatar"
                       class="w-[40px]! h-[40px]! rounded-full"
                     />
+                    <img v-else src="@/assets/avatar.png" class="w-10 h-10 rounded-full" alt="" />
               </router-link>
 
               <router-link :to="`/user/profile/${currNote.creatorId}`" class="ml-[12px] flex-1">
@@ -50,7 +51,7 @@
               
 
               <button 
-              v-if="!userStore.token || userStore.profile.userId !== currNote.creatorId"
+              v-if="!isAuthor"
               @click="handleFollow"
               class="bg-[#ff2442] text-white px-6 py-2 rounded-full font-bold hover:opacity-90 w-[96px] h-[40px] cursor-pointer">
                 关注
@@ -68,13 +69,15 @@
                 class="text-[#333] px-[24px] pb-[24px] flex-1"
                 ref="contentRef"
               >
+                <NoteOwnerActions v-if="detailLoaded && isAuthor" :key="currNote.id"
+                  :note="currNote" @changed="updateNoteState" />
                 <h1 class="title">{{ currNote.title }}</h1>
                 <div class="note-conten whitespace-pre-wrap">{{ currNote.content }}</div>
                 <ul v-if="currNote.topics && currNote.topics.length > 0" class="text-[#13386c] flex flex-wrap gap-2">
                   <li v-for="(topic, index) in currNote.topics" :key="index" class="cursor-pointer">#{{topic.name}}</li>
                 </ul>
                 <div class="text-gray-500 text-[14px] mt-[12px]">
-                  编辑于 {{ currNote.updateTime }}
+                  {{ currNote.updateTime ? '编辑于 ' + String(currNote.updateTime).replace('T', ' ') : '' }}
                 </div>
               </div>
 
@@ -188,7 +191,7 @@
                         viewBox="0 0 24 24" 
                         :fill="isNoteLiked ? '#ff2442' : 'none'" 
                         :stroke="isNoteLiked ? '#ff2442' : 'currentColor'"
-                        @click="handleNoteLike"
+                        aria-label="笔记点赞" @click="handleNoteLike"
                       >
                         <path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z" stroke-width="2"/>
                       </svg>
@@ -201,7 +204,7 @@
                         viewBox="0 0 24 24" 
                         :fill="isNoteCollected ? '#FF8C00' : 'none'" 
                         :stroke="isNoteCollected ? '#FF8C00' : 'currentColor'"
-                        @click="handleNoteCollect"
+                        aria-label="笔记收藏" @click="handleNoteCollect"
                       >
                         <path d="M12 2l3.09 6.26L22 9.27l-5 4.87 1.18 6.88L12 17.77l-6.18 3.25L7 14.14 2 9.27l6.91-1.01L12 2z" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
                       </svg>
@@ -306,6 +309,7 @@
 import { ref, computed, nextTick, watch, onBeforeUnmount, inject, onMounted } from 'vue'
 import gsap from 'gsap'
 import CommentList from './CommentList.vue'
+import NoteOwnerActions from './NoteOwnerActions.vue'
 import ImageCarousel from '@/components/common/ImageCarousel.vue'
 import VideoPlayer from '@/components/common/VideoPlayer.vue'
 import { getNoteDetail, likeNote, unlikeNote, collectNote, uncollectNote, isLikedAndCollectedData } from '@/api/note' // 获取笔记详情的API
@@ -331,7 +335,19 @@ const props = defineProps({
 const currNote = ref({})
 const currNoteId = ref('')
 
-const emit = defineEmits(['update:visible'])
+const emit = defineEmits(['update:visible', 'changed'])
+const detailLoaded = ref(false)
+const stateLoaded = ref(false)
+const isAuthor = computed(() => !!userStore.token && userStore.profile.userId != null &&
+  String(userStore.profile.userId) === String(currNote.value.creatorId))
+
+function updateNoteState(changes) {
+  emit('changed', changes)
+  if (String(changes.id) !== String(currNoteId.value)) return
+  if (changes.deleted) return onClose()
+  Object.assign(currNote.value, changes)
+  if (changes.title) currNote.value.updateTime = '刚刚'
+}
 
 // DOM 引用
 const modalRef = ref(null)
@@ -420,10 +436,14 @@ const comments = ref([])
 
 const commentTotal = ref(0)
 const hasMoreComments = computed(() => currCommentPageNo.value < totalCommentPage.value)
-const moreCommentsCount = ref(7)
+const moreCommentsCount = computed(() => Math.max(0, commentTotal.value - comments.value.length))
 
 // 加载更多评论
 const isLoadingMoreComments = ref(false)
+
+function withFirstReply(row) {
+  return { ...row, childComments: row.firstReplyComment ? [row.firstReplyComment] : [] }
+}
 
 const loadMoreComments = () => {
   console.log('加载更多评论')
@@ -437,7 +457,7 @@ const loadMoreComments = () => {
     if (res.success) {
       // 过滤掉可能重复的评论
       const existingCommentIds = new Set(comments.value.map(c => c.commentId))
-      const newComments = res.data.filter(c => !existingCommentIds.has(c.commentId))
+      const newComments = (res.data || []).map(withFirstReply).filter(c => !existingCommentIds.has(c.commentId))
       
       // 将新评论追加到现有列表
       comments.value = [...comments.value, ...newComments]
@@ -479,7 +499,7 @@ const focusComment = () => {
 
 // 修改回复点击处理
 const onReplyClick = (comment) => {
-  console.log('回复点击', comment)
+  if (!userStore.token) return (showLoginModal.value = true)
   // 如果是二级评论，需要找到其父评论
   if (comment.isReply) {
     const parentComment = comments.value.find(c => 
@@ -537,36 +557,41 @@ const onCancel = () => {
 }
 
 // 监听模态框可见性变化
-watch(() => props.visible, (newVisible) => {
+watch(() => props.visible, (newVisible, _, onCleanup) => {
+  let active = true
+  onCleanup(() => { active = false })
+  detailLoaded.value = false
+  stateLoaded.value = false
   if (newVisible && props.note && props.note.id) {
     // 模态框打开时加载数据
     currNoteId.value = props.note.id
     currNote.value = { ...props.note }
     
-    // 加载笔记详情
-    getNoteDetail(props.note.id).then(res => {
-      if (res.success) {
-        currNote.value = res.data
+    const id = props.note.id
+    getNoteDetail(id).then(res => {
+      if (!active) return
+      if (!res.success || !res.data) {
+        message.show(res.message || '笔记不可用')
+        return onClose()
       }
-    })
-    
-    // 加载评论列表第一页
-    getCommentList(props.note.id, 1).then(res => {
-      if (res.success) {
-        comments.value = res.data
-        commentTotal.value = res.totalCount
-        currCommentPageNo.value = res.pageNo
-        totalCommentPage.value = res.totalPage
-        hasMoreComments.value = res.pageNo < res.totalPage
-      }
-    })
+      currNote.value = res.data
+      detailLoaded.value = true
+    }).catch(() => { if (active) onClose() })
 
-    isLikedAndCollectedData(props.note.id).then(res => {
-      if (res.success) {
-        isNoteLiked.value = res.data.isLiked
-        isNoteCollected.value = res.data.isCollected
-      }
-    })
+    getCommentList(id, 1).then(res => {
+      if (!active || !res.success) return
+      comments.value = (res.data || []).map(withFirstReply)
+      commentTotal.value = Number(res.totalCount || 0)
+      currCommentPageNo.value = res.pageNo
+      totalCommentPage.value = res.totalPage
+    }).catch(() => { if (active) message.show('评论暂时无法加载') })
+
+    isLikedAndCollectedData(id).then(res => {
+      if (!active || !res.success) return
+      isNoteLiked.value = res.data.isLiked
+      isNoteCollected.value = res.data.isCollected
+      stateLoaded.value = true
+    }).catch(() => { if (active) message.show('互动状态暂时无法加载') })
   } else {
     // 模态框关闭时重置数据
     currNote.value = {}
@@ -575,7 +600,6 @@ watch(() => props.visible, (newVisible) => {
     commentTotal.value = 0
     currCommentPageNo.value = 1
     totalCommentPage.value = 1
-    hasMoreComments.value = false
     commentContent.value = ''
     commentImage.value = ''
     replyTo.value = null
@@ -708,8 +732,10 @@ const findParentComment = (commentId, commentsList) => {
 }
 
 // 修改发布评论函数
+const posting = ref(false)
 const handlePublishComment = () => {
-  console.log('发布评论, ' + currNoteId.value)
+  if (posting.value) return
+  const note = currNote.value
   
   // 检查是否有内容或图片
   if (!commentContent.value.trim() && !commentImage.value) {
@@ -717,12 +743,14 @@ const handlePublishComment = () => {
     return
   }
   
+  posting.value = true
   publishComment({
     noteId: currNoteId.value,
     content: commentContent.value,
     replyCommentId: replyTo.value?.commentId,
     imageUrl: commentImage.value
   }).then(res => {
+    if (note !== currNote.value) return
     if (res.success) {
       message.show('评论成功')
       
@@ -731,6 +759,7 @@ const handlePublishComment = () => {
       // 构建新评论对象
       const newComment = {
         commentId: commentId,
+        userId: userStore.profile.userId,
         content: commentContent.value,
         createTime: '刚刚',
         nickname: userStore.profile.nickname,
@@ -748,6 +777,7 @@ const handlePublishComment = () => {
           if (result.isChild) {
             // 如果回复的是二级评论，将新评论插入到同级的后面
             result.parentComment.childComments.splice(result.childIndex + 1, 0, newComment)
+            result.parentComment.childCommentTotal++
           } else {
             // 如果回复的是一级评论，添加到其子评论列表
             if (!result.parentComment.childComments) {
@@ -778,7 +808,8 @@ const handlePublishComment = () => {
       }
       
       // 更新评论总数
-      commentTotal.value += 1
+      if (!replyTo.value) commentTotal.value += 1
+      currNote.value.commentTotal = Number(currNote.value.commentTotal || 0) + 1
       
       // 重置输入框和状态
       isInputFocused.value = false
@@ -804,8 +835,10 @@ const handlePublishComment = () => {
           replyTo.value = null  // 清除回复对象
         }
       })
+    } else {
+      message.show(res.message || '评论发布失败')
     }
-  })
+  }).catch(() => message.show('评论未提交，请稍后重试')).finally(() => { posting.value = false })
 }
 
 // 加载二级评论
@@ -824,7 +857,8 @@ const loadChildComments = (parentComment, pageNo = 1) => {
     if (res.success) {
       if (res.data && res.data.length > 0) {
         // 有数据时，将新的子评论追加到现有列表末尾
-        parentComment.childComments.push(...res.data)
+        const loaded = new Set(parentComment.childComments.map(item => String(item.commentId)))
+        parentComment.childComments.push(...res.data.filter(item => !loaded.has(String(item.commentId))))
         
         // 更新分页信息
         parentComment.childCommentTotal = res.totalCount
@@ -845,96 +879,66 @@ const handleExpandReplies = (comment) => {
   loadChildComments(comment)
 }
 
-// 添加点赞状态
 const isNoteLiked = ref(false)
-// 处理笔记点赞、取消点赞
-const handleNoteLike = () => {
+const isNoteCollected = ref(false)
+const likePending = ref(false)
+const collectPending = ref(false)
+
+function handleNoteLike() {
+  return toggleInteraction(isNoteLiked, likePending, 'likeTotal', likeNote, unlikeNote)
+}
+
+function handleNoteCollect() {
+  return toggleInteraction(isNoteCollected, collectPending, 'collectTotal', collectNote, uncollectNote)
+}
+
+async function toggleInteraction(state, pending, field, add, remove) {
   if (!isLoggedIn.value) {
     showLoginModal.value = true
     return
   }
-
-  if (!isNoteLiked.value) {
-    likeNote(currNoteId.value).then(res => {
-    if (res.success) {
-      console.log('点赞成功')
-      isNoteLiked.value = !isNoteLiked.value
-      currNote.value.likeTotal++
-      } else {
-        message.show(res.message)
-      }
-    })
-    return
+  if (pending.value) return
+  if (!detailLoaded.value || !stateLoaded.value) return message.show('请等待笔记和互动状态加载完成')
+  const id = currNoteId.value
+  const target = currNote.value
+  const next = !state.value
+  pending.value = true
+  try {
+    const res = await (next ? add(id) : remove(id))
+    if (!res.success) return message.show(res.message)
+    if (target !== currNote.value) return
+    state.value = next
+    const changes = { id, [field]: Math.max(0, Number(target[field] || 0) + (next ? 1 : -1)) }
+    if (field === 'likeTotal') changes.liked = next
+    updateNoteState(changes)
+  } catch {
+    // 请求失败时保留原有状态。
+  } finally {
+    pending.value = false
   }
-  
-  unlikeNote(currNoteId.value).then(res => {
-    if (res.success) {
-      console.log('取消点赞成功')
-      isNoteLiked.value = !isNoteLiked.value
-      currNote.value.likeTotal--
-    }
-  })
 }
 
 // 添加评论点赞处理函数
-const handleCommentLike = ({ comment, liked }) => {
-
-
-  console.log('评论点赞:', comment.commentId, liked)
-  if (liked) {
-    likeComment(comment.commentId).then(res => {
-    if (res.success) {
-      console.log('点赞成功')
-      // 直接更新传入的 comment 对象的点赞数
-      comment.likeTotal++
-      } else {
-        message.show(res.message)
-      }
-    })
-    return
-  }
-  
-  unlikeComment(comment.commentId).then(res => {
-    if (res.success) {
-      console.log('取消点赞成功')
-      comment.likeTotal--
+const handleCommentLike = async ({ comment, liked, done }) => {
+  let success = false
+  try {
+    if (!isLoggedIn.value) {
+      showLoginModal.value = true
+      return
     }
-  })
-}
-
-// 添加收藏状态
-const isNoteCollected = ref(false)
-
-// 处理笔记收藏
-const handleNoteCollect = () => {
-  if (!isLoggedIn.value) {
-    showLoginModal.value = true
-    return
+    const res = await (liked ? likeComment(comment.commentId) : unlikeComment(comment.commentId))
+    if (!res.success) return message.show(res.message || '评论操作失败')
+    comment.likeTotal = Math.max(0, Number(comment.likeTotal || 0) + (liked ? 1 : -1))
+    success = true
+  } catch {
+    // 失败时不改变点赞状态。
+  } finally {
+    done(success)
   }
-  if (!isNoteCollected.value) {
-    collectNote(currNoteId.value).then(res => {
-      if (res.success) {
-        console.log('收藏成功')
-        isNoteCollected.value = !isNoteCollected.value
-        currNote.value.collectTotal++
-      } else {
-        message.show(res.message)
-      }
-    })
-    return
-  }
-
-  uncollectNote(currNoteId.value).then(res => {
-    if (res.success) {
-      console.log('取消收藏成功')
-      isNoteCollected.value = !isNoteCollected.value
-      currNote.value.collectTotal--
-    }
-  })
 }
 
 const handleFollow = () => {
-  console.log('关注用户:', currNote.value.creatorId)
+  if (!isLoggedIn.value) return (showLoginModal.value = true)
   followUser(currNote.value.creatorId).then(res => {
     if (!res.success) {
       message.show(res.message)
@@ -1125,4 +1129,4 @@ input:focus::placeholder {
   display: inline-block;
   text-align: left;
 }
-</style> 
+</style>

@@ -137,8 +137,8 @@ public class UserServiceImpl implements UserService {
         Long userId = rebuildUserDocumentReqDTO.getId();
         List<Map<String, Object>> r = selectMapper.selectEsUserIndexData(userId);
         for (Map<String, Object> recordMap : r) {
-            IndexRequest ir = new IndexRequest();
-            ir.id(UserIndex.FIELD_USER_ID);
+            IndexRequest ir = new IndexRequest(UserIndex.NAME);
+            ir.id(String.valueOf(recordMap.get(UserIndex.FIELD_USER_ID)));
             ir.source(recordMap);
 
             try {

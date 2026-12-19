@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="480" height="560" viewBox="0 0 480 560" role="img">
+  <title>仅自己可见的草稿</title>
+  <defs>
+    <linearGradient id="sky" x2="0" y2="1">
+      <stop stop-color="#594f83"/><stop offset=".66" stop-color="#9685ae"/><stop offset="1" stop-color="#413e60"/>
+    </linearGradient>
+  </defs>
+  <rect width="480" height="560" fill="url(#sky)"/>
+  <text x="41" y="68" fill="#f1cfb3" font-size="21" letter-spacing="4" font-family="sans-serif">AURORA / 04</text>
+  <g transform="rotate(-9 240 312)">
+    <rect x="100" y="135" width="280" height="340" rx="16" fill="#fff7de"/>
+    <path d="M145 215h177m-177 44h153m-153 44h177m-177 44h121" stroke="#ad9ab8" stroke-width="10"/>
+    <path d="m316 421 67-157" stroke="#d68768" stroke-width="18"/>
+  </g>
+</svg>

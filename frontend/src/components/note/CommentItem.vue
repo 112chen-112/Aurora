@@ -7,17 +7,8 @@
     ]"
     class="flex py-[8px]"
   >
-    <!-- <UserPopover :user="comment.author">
-      <img 
-        :src="comment.avatar" 
-        :class="[
-          'rounded-full cursor-pointer',
-          isReply ? 'w-[24px] h-[24px]' : 'w-[40px] h-[40px]'
-        ]"
-      />
-    </UserPopover> -->
     <img 
-        :src="comment.avatar" 
+        :src="comment.avatar || defaultAvatar"
         :class="[
           'rounded-full cursor-pointer',
           isReply ? 'w-[24px] h-[24px]' : 'w-[40px] h-[40px]'
@@ -28,9 +19,6 @@
       <!-- 评论者信息 -->
       <div class="flex items-center justify-between">
         <div>
-          <!-- <UserPopover :user="comment.author">
-            <span class="name cursor-pointer">{{ comment.nickname }}</span>
-          </UserPopover> -->
           <span class="name cursor-pointer">{{ comment.nickname }}</span>
         </div>
       </div>
@@ -96,8 +84,8 @@
         <div v-if="comment.childComments && comment.childComments.length > 0" class="mt-2">
           <div>
             <CommentItem 
-              v-for="(childComment, index) in comment.childComments" 
-              :key="index"
+              v-for="childComment in comment.childComments"
+              :key="childComment.commentId"
               :comment="childComment"
               :is-reply="true"
               @reply="$emit('reply', $event)"
@@ -108,13 +96,13 @@
         
         <!-- 展开回复按钮 -->
         <div 
-          v-if="comment.childCommentTotal > 1 && 
+          v-if="comment.childCommentTotal > 0 &&
                 (!comment.childComments || comment.childComments.length < comment.childCommentTotal) && 
                 comment.hasMoreChildComments !== false"
           class="show-more mt-2"
           @click="handleExpandReplies(comment)"
         >
-          {{ comment.childComments?.length > 1 ? '展开更多回复' : `展开 ${comment.childCommentTotal - 1} 条回复` }}
+          {{ comment.childComments?.length > 1 ? '展开更多回复' : `展开 ${comment.childCommentTotal - (comment.childComments?.length || 0)} 条回复` }}
         </div>
       </template>
     </div>
@@ -122,30 +110,15 @@
 </template>
 
 <script setup>
-import { ref, computed } from 'vue'
+import { ref } from 'vue'
+import defaultAvatar from '@/assets/avatar.png'
 import ImagePreview from '@/components/common/ImagePreview.vue'
-import UserPopover from '@/components/common/UserPopover.vue'
 
 const props = defineProps({
   comment: {
     type: Object,
     required: true,
-    validator(comment) {
-      return comment.author && {
-        ...comment.author,
-        description: '好看的皮囊千篇一律，有趣的灵魂万里挑一',
-        notes: '1290',
-        followers: '8.9w',
-        likes: '12.9w',
-        recentNotes: [
-          {
-            id: 1,
-            cover: 'https://sns-webpic-qc.xhscdn.com/202502181653/a7981c8c78a90db57af9e4ba3054adb0/1040g00831cmai18ggk6g4a4d62jppumfdrcjnco!nc_n_webp_mw_1'
-          },
-          // ... 更多笔记
-        ]
-      }
-    }
+    validator: comment => comment.commentId != null
   },
   isReply: {
     type: Boolean,
@@ -155,21 +128,21 @@ const props = defineProps({
 
 const showPreview = ref(false)
 const isLiked = ref(false)
-const localLikes = ref(Number(props.comment.likes) || 0)
+const pending = ref(false)
 
-// 计算显示的点赞数
-const displayLikes = computed(() => {
-  return isLiked.value ? localLikes.value + 1 : localLikes.value
-})
-
-// 修改 emit 定义，添加 like 事件
 const emit = defineEmits(['reply', 'expand-replies', 'like'])
 
-// 修改点赞切换函数
 const toggleLike = () => {
-  isLiked.value = !isLiked.value
-  // 触发点赞事件，传递整个 comment 对象和点赞状态
-  emit('like', { comment: props.comment, liked: isLiked.value })
+  if (pending.value) return
+  pending.value = true
+  const liked = !isLiked.value
+  emit('like', {
+    comment: props.comment, liked,
+    done(success) {
+      if (success) isLiked.value = liked
+      pending.value = false
+    }
+  })
 }
 
 // 点击回复

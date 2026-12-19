@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="480" height="560" viewBox="0 0 480 560" role="img">
+  <title>数据库复习清单</title>
+  <defs>
+    <linearGradient id="sky" x2="0" y2="1">
+      <stop stop-color="#152a48"/><stop offset=".66" stop-color="#345f91"/><stop offset="1" stop-color="#132b45"/>
+    </linearGradient>
+  </defs>
+  <rect width="480" height="560" fill="url(#sky)"/>
+  <text x="41" y="68" fill="#b2ebf0" font-size="21" letter-spacing="4" font-family="sans-serif">AURORA / 03</text>
+  <g fill="none" stroke="#82b0dd" stroke-width="4">
+    <path d="M124 215v-39h231v39M124 330v64h231v-64M239 176v218"/>
+    <circle cx="239" cy="177" r="7" fill="#b9e3e8"/>
+    <circle cx="239" cy="394" r="7" fill="#b9e3e8"/>
+  </g>
+  <g fill="#e6f0f9"><rect x="47" y="214" width="151" height="122" rx="11"/><rect x="281" y="214" width="151" height="122" rx="11"/></g>
+  <path d="M47 243H198M281 243H432" stroke="#67d4bc" stroke-width="24"/>
+  <path d="M63 276h79m-79 24h111m123-24h87m-87 24h119" stroke="#557796" stroke-width="9"/>
+  <text x="43" y="514" fill="white" font-size="71" font-weight="700" font-family="monospace">SQL</text>
+</svg>

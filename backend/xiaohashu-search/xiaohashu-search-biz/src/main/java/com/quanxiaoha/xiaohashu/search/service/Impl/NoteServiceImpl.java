@@ -228,6 +228,9 @@ public class NoteServiceImpl implements NoteService {
                 }
                 SearchNoteRspVO searchNoteRspVO = SearchNoteRspVO.builder()
                         .noteId(noteId)
+                        .creatorId(sourceMap.get("creator_id") == null ? null : sourceMap.get("creator_id").toString())
+                        .videoUri((String) sourceMap.get("video_uri"))
+                        .type(((Number) sourceMap.getOrDefault("type", 0)).intValue())
                         .cover(cover)
                         .title(title)
                         .highlightTitle(highLightTitle)
@@ -256,9 +259,9 @@ public class NoteServiceImpl implements NoteService {
 
         List<Map<String,Object>> r = selectMapper.selectEsNoteIndexData(noteId,null);
         for (Map<String, Object> recordMap : r) {
-            IndexRequest ir = new IndexRequest();
+            IndexRequest ir = new IndexRequest(NoteIndex.NAME);
 
-            ir.id(NoteIndex.FIELD_NOTE_ID);
+            ir.id(String.valueOf(recordMap.get(NoteIndex.FIELD_NOTE_ID)));
             ir.source(recordMap);
 
             try {
