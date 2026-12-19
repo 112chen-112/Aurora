@@ -8,6 +8,7 @@ Aurora 是一个内容分享社区，支持笔记、评论、点赞、收藏、�
 2. 按 [变量清单](.env.example) 在 IDEA 运行配置或启动服务的终端中设置环境变量。Spring 服务不会自动读取这个示例文件。MySQL 和 Leaf 使用同一组 `MYSQL_USERNAME`、`MYSQL_PASSWORD`，Druid 控制台使用 `DRUID_USERNAME`、`DRUID_PASSWORD`。请勿提交真实密码和云服务密钥。
 3. 在独立的空白开发实例里，按下表加载所需数据。不要在有业务数据的实例里运行样例脚本。
 4. 按模块核对 `application-dev.yml`、`bootstrap.yml` 和网关配置。服务发现默认使用本地 Nacos 的 `xiaohashu` 命名空间。先确认数据库和服务注册，再联调用户、笔记、评论和搜索。
+5. 按 [前端启动和联调说明](frontend/README.md) 启动 Vue 3 工程。在仓库根目录依次执行 `cd frontend`、`npm ci`、`npm run dev`，打开终端显示的本地地址。
 
 ## 数据库脚本
 
@@ -24,7 +25,7 @@ MySQL 建表脚本根据 8.0.27 的表元数据还原，保留原主键、唯一
 
 - 用户和笔记服务依赖 MySQL、Redis 和服务发现。发号服务还需 Leaf 数据库和 ZooKeeper，正文由 KV 服务访问 Cassandra，异步消息通过 RocketMQ 传递。
 - 文件上传可使用 MinIO。搜索服务需要 Elasticsearch，增量同步涉及 Canal。数据校对涉及 XXL-JOB。按需要开启模块。
-- 当前仓库包含后端源码和数据库脚本。前端、Docker Compose、运行环境联调、课程设计报告与演示材料待小组补充。优先验证发笔记、读详情和评论，再测试搜索和异步统计。
+- 当前仓库包含前端、后端源码和数据库脚本。小组还需补充 Docker Compose、运行环境联调、课程设计报告与演示材料。优先验证发笔记、读详情和评论，再测试搜索和异步统计。
 
 ## 协作
 
