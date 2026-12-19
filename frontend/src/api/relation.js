@@ -18,4 +18,6 @@ export function getFansList(userId, pageNo) {
     return axios.post(`${API_PREFIX}/fans/list`, {userId, pageNo})
 }
 
-
+export function unfollowUser(unfollowUserId) {
+    return axios.post(`${API_PREFIX}/unfollow`, { unfollowUserId })
+}

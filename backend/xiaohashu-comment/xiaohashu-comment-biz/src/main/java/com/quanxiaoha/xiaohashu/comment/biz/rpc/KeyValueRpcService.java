@@ -46,6 +46,7 @@ public class KeyValueRpcService {
 
     public List<FindCommentContentRspDTO> batchFindCommentContent(Long noteId,List<FindCommentContentReqDTO> findCommentContentReqDTOS)
     {
+        if (findCommentContentReqDTOS.isEmpty()) return List.of();
         BatchFindCommentContentReqDTO batchFindCommentContentReqDTO = BatchFindCommentContentReqDTO
                 .builder()
                 .commentContentKeys(findCommentContentReqDTOS)

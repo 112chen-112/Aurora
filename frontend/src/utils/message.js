@@ -8,6 +8,6 @@ render(messageInstance, container)
 
 export const message = {
   show(msg, duration) {
-    messageInstance.component.exposed.show(msg, duration)
+    messageInstance.component.exposed.show(typeof msg === 'object' ? msg?.content : msg, duration)
   }
 } 

@@ -79,7 +79,7 @@
       
       <div v-else>
         <div v-for="user in users" :key="user.userId" class="mb-2">
-          <UserCard :user="user" @follow="handleFollowUser" :type="listType" />
+          <UserCard :user="user" @changed="user.following = $event" :type="listType" />
         </div>
         
         <!-- 加载更多 -->
@@ -108,21 +108,19 @@
 import { ref, onMounted, watch, onUnmounted } from 'vue'
 import { useRoute } from 'vue-router'
 import UserCard from '@/components/user/UserCard.vue'
-import { getFollowingList, getFansList, followUser } from '@/api/relation'
-import { message } from '@/utils/message'
+import { getFollowingList, getFansList } from '@/api/relation'
 import LoadingSpinner from '@/components/common/LoadingSpinner.vue'
 
 const route = useRoute()
 const userId = ref(route.params.userId)
-const nickname = ref('')
+const nickname = ref('用户关系')
 const activeTab = ref(route.query.tab || 'following')
 const users = ref([])
 const loading = ref(true)
 const loadingMore = ref(false)
 const hasMore = ref(true)
 const pageNo = ref(1)
-const pageSize = 20
-const listType = ref('following')
+const listType = ref(activeTab.value === 'following' ? 'following' : 'fans')
 
 const loadingRef = ref(null)
 
@@ -140,23 +138,17 @@ const fetchFollowingList = async (isLoadMore = false) => {
   }
   
   try {
-    const res = await getFollowingList(userId.value, pageNo.value, pageSize)
+    const res = await getFollowingList(userId.value, pageNo.value)
     if (res.success) {
       const newUsers = res.data || []
       
-      // 处理数据，添加 isLiked 字段
-      const processedUsers = newUsers.map(user => ({
-        ...user,
-        isLiked: true // 关注列表中的用户默认都是已关注的
-      }))
-      
       if (isLoadMore) {
-        users.value = [...users.value, ...processedUsers]
+        users.value = [...users.value, ...newUsers]
       } else {
-        users.value = processedUsers
+        users.value = newUsers
       }
       
-      hasMore.value = newUsers.length === pageSize
+      hasMore.value = pageNo.value < res.totalPage
       pageNo.value++
     }
   } catch (error) {
@@ -182,23 +174,17 @@ const fetchFollowersList = async (isLoadMore = false) => {
   }
   
   try {
-    const res = await getFansList(userId.value, pageNo.value, pageSize)
+    const res = await getFansList(userId.value, pageNo.value)
     if (res.success) {
       const newUsers = res.data || []
       
-      // 处理数据，添加 isLiked 字段（粉丝可能已关注也可能未关注）
-      const processedUsers = newUsers.map(user => ({
-        ...user,
-        isLiked: user.isLiked || false
-      }))
-      
       if (isLoadMore) {
-        users.value = [...users.value, ...processedUsers]
+        users.value = [...users.value, ...newUsers]
       } else {
-        users.value = processedUsers
+        users.value = newUsers
       }
       
-      hasMore.value = newUsers.length === pageSize
+      hasMore.value = pageNo.value < res.totalPage
       pageNo.value++
     }
   } catch (error) {
@@ -217,24 +203,6 @@ const loadMore = () => {
   } else {
     fetchFollowersList(true)
   }
-}
-
-// 处理关注/取消关注
-const handleFollowUser = (followUserId) => {
-  followUser(followUserId).then(res => {
-    if (!res.success) {
-      message.show(res.message)
-      return
-    }
-    
-    // 更新用户关注状态
-    const userIndex = users.value.findIndex(user => user.userId === followUserId)
-    if (userIndex !== -1) {
-      users.value[userIndex].isLiked = !users.value[userIndex].isLiked
-    }
-    
-    message.show(users.value[userIndex].isLiked ? '关注成功' : '取消关注成功')
-  })
 }
 
 // 添加滚动加载功能

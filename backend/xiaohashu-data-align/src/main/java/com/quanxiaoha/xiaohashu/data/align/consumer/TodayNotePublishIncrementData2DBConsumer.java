@@ -1,4 +1,5 @@
 package com.quanxiaoha.xiaohashu.data.align.consumer;
+import com.quanxiaoha.framework.common.util.RedisMembership;
 import com.quanxiaoha.framework.common.util.JsonUtil;
 import com.quanxiaoha.xiaohashu.data.align.constants.MQConstants;
 import com.quanxiaoha.xiaohashu.data.align.constants.RedisKeyConstants;
@@ -10,11 +11,9 @@ import lombok.extern.slf4j.Slf4j;
 import org.apache.rocketmq.spring.annotation.RocketMQMessageListener;
 import org.apache.rocketmq.spring.core.RocketMQListener;
 import org.springframework.beans.factory.annotation.Value;
-import org.springframework.core.io.ClassPathResource;
 import org.springframework.data.redis.core.RedisTemplate;
 import org.springframework.data.redis.core.script.DefaultRedisScript;
 import org.springframework.data.redis.core.script.RedisScript;
-import org.springframework.scripting.support.ResourceScriptSource;
 import org.springframework.stereotype.Component;
 
 import java.time.LocalDate;
@@ -52,10 +51,10 @@ public class TodayNotePublishIncrementData2DBConsumer implements RocketMQListene
 
         Long userId = dto.getCreatorId();
         String date = LocalDate.now().format(DateTimeFormatter.ofPattern("yyyyMMdd"));
-        String bloomKey = RedisKeyConstants.buildBloomUserNoteOperateListKey(date);
+        String bloomKey = RedisMembership.key(RedisKeyConstants.buildBloomUserNoteOperateListKey(date));
         DefaultRedisScript<Long> script = new DefaultRedisScript<>();
-        script.setScriptSource(new ResourceScriptSource(new ClassPathResource("lua/bloom_today_user_note_publish_check.lua")));
-        RedisScript<Long> addBloomScript = RedisScript.of("return redis.call('BF.ADD',KEYS[1],ARGV[1])", Long.class);
+        script.setScriptText(RedisMembership.script("bloom_today_user_note_publish_check.lua"));
+        RedisScript<Long> addBloomScript = RedisScript.of(RedisMembership.script("bloom_add.lua"), Long.class);
 
         String userHashKey = TableConstants.buildTableNameSuffix(date,userId%tableShards);
         Long result = redisTemplate.execute(script, Collections.singletonList(bloomKey), userId);

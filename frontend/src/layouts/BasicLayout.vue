@@ -9,10 +9,10 @@
         <AppSidebar />
 
         <!-- 右侧内容区域 -->
-        <main class="px-5 grow ml-[320px]">
+        <main class="min-w-0 px-5 grow ml-[320px]">
 
           
-          <router-view></router-view>
+          <router-view :key="userStore.profile.userId || 0"></router-view>
         </main>
       </div>
     </div>
@@ -20,8 +20,11 @@
 </template>
 
 <script setup>
+import { useUserStore } from '@/stores/user'
 import AppHeader from '@/components/layout/AppHeader.vue'
 import AppSidebar from '@/components/layout/AppSidebar.vue'
+
+const userStore = useUserStore()
 
 </script>
 

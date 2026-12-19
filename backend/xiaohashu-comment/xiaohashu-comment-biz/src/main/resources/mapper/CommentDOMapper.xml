@@ -216,7 +216,7 @@
     select
     id, user_id, content_uuid, is_content_empty, image_url, like_total,
     is_top, create_time, first_reply_comment_id, child_comment_total,
-    level, parent_id, heat,note_id
+    level, parent_id, heat, note_id, reply_user_id, reply_comment_id
     from t_comment
     where id in
     <foreach collection="commentIds" open="(" separator="," close=")" item="commentId">
@@ -246,7 +246,7 @@
     update t_comment
     set heat = case id
     <foreach collection="commentHeatBOS" item="b">
-        when #{b.Id} then #{b.heat}
+        when #{b.id} then #{b.heat}
     </foreach>
     else heat end
     where id in
@@ -263,14 +263,14 @@
 
   <select id="selectEarliestByParentId" resultMap="BaseResultMap" parameterType="map">
     select id from t_comment
-    where parent_id = #{parentId} and level = 2 order by create_time asc limit 1
+    where parent_id = #{parentId} and level = 2 order by create_time asc, id asc limit 1
   </select>
 
   <select id="selectPageList" resultMap="BaseResultMap" parameterType="map">
     select id, user_id, content_uuid, is_content_empty, image_url, like_total,
-           is_top, create_time, first_reply_comment_id, child_comment_total
+           is_top, create_time, first_reply_comment_id, child_comment_total, heat
     from t_comment
-    where note_id = #{noteId} and level = 1 order by heat desc
+    where note_id = #{noteId} and level = 1 order by heat desc, id desc
     limit #{offset}, #{pageSize}
   </select>
 
@@ -287,14 +287,14 @@
   <select id="selectHeatComments" resultMap="BaseResultMap">
     select id, heat
     from t_comment
-    where note_id = #{noteId} and level = 1 order by heat desc limit 500
+    where note_id = #{noteId} and level = 1 order by heat desc, id desc limit 500
   </select>
 
   <select id="selectChildPageList" resultMap="BaseResultMap">
     select id, user_id, note_id, content_uuid, is_content_empty, image_url, like_total,
            create_time, reply_user_id, parent_id, reply_comment_id
     from t_comment where parent_id = #{parentId}
-    and level = 2 order by id asc limit #{offset},#{PageSize}
+    and level = 2 order by id asc limit #{offset},#{pageSize}
   </select>
   <select id="selectCommentCountByIds" resultMap="BaseResultMap" parameterType="list">
     select

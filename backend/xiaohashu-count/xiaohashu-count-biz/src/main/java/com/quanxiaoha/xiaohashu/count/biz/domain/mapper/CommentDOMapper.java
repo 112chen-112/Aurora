@@ -16,14 +16,7 @@ public interface CommentDOMapper {
 
     int updateByPrimaryKey(CommentDO record);
 
-    int updateChildCommentTotal(@Param("parentId") Long parentId, @Param("count") int count);
+    int refreshChildCommentTotal(@Param("parentId") Long parentId);
 
-    /**
-     * 更新评论点赞数
-     * @param count
-     * @param commentId
-     * @return
-     */
-    int updateLikeTotalByCommentId(@Param("count") Integer count,
-                                   @Param("commentId") Long commentId);
+    int refreshLikeTotal(@Param("commentId") Long commentId);
 }

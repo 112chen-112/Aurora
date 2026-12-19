@@ -1,7 +1,6 @@
 package com.quanxiaoha.xiaohashu.count.biz.consumer;
 
 
-import cn.hutool.core.collection.CollUtil;
 import com.alibaba.nacos.shaded.com.google.common.collect.Lists;
 import com.github.phantomthief.collection.BufferTrigger;
 import com.quanxiaoha.framework.common.util.JsonUtil;
@@ -19,8 +18,6 @@ import org.springframework.stereotype.Component;
 
 import java.time.Duration;
 import java.util.List;
-import java.util.Map;
-import java.util.stream.Collectors;
 
 @Component
 @Slf4j
@@ -64,37 +61,13 @@ public class CountNoteCommentConsumer implements RocketMQListener<String> {
                 log.error("", e);
             }
         });
-        Map<Long, List<CountPublishCommentMqDTO>> m
-                = countPublishCommentMqDTOList.stream().collect(Collectors.groupingBy(CountPublishCommentMqDTO::getNoteId));
-
-        List<Long> refreshedNoteIds = Lists.newArrayList();
-
-        m.forEach((k,v)->{
-            Long noteId = k;
-            int count = CollUtil.size(v);
-            // 更新 Redis 缓存中的笔记评论总数
-            // 构建 Key
-            String noteCountHashKey = RedisKeyConstant.buildCountNoteKey(noteId);
-            // 判断 Hash 是否存在
-            boolean hasKey = redisTemplate.hasKey(noteCountHashKey);
-
-            // 若 Hash 存在
-            if (hasKey) {
-                // 累加更新
-                redisTemplate.opsForHash()
-                        .increment(noteCountHashKey, RedisKeyConstant.FIELD_COMMENT_TOTAL, count);
-            }
-
-            if(count>0)
-            {
-                noteCountDOMapper.insertOrUpdateCommentTotalByNoteId(count,noteId);
-                refreshedNoteIds.add(noteId);
-            }
-
-        });
-
-        noteIndexRefreshProducer.send(refreshedNoteIds, "COMMENT_COUNT_CHANGED");
-
+        List<Long> noteIds = countPublishCommentMqDTOList.stream()
+                .map(CountPublishCommentMqDTO::getNoteId).distinct().toList();
+        for (Long noteId : noteIds) {
+            noteCountDOMapper.refreshCommentTotal(noteId);
+            redisTemplate.opsForHash().delete(RedisKeyConstant.buildCountNoteKey(noteId),
+                    RedisKeyConstant.FIELD_COMMENT_TOTAL);
+        }
+        if (!noteIds.isEmpty()) noteIndexRefreshProducer.send(noteIds, "COMMENT_COUNT_CHANGED");
     }
-
 }

@@ -23,12 +23,15 @@ public interface KeyValueFeignApi {
     @PostMapping(value = prefix + "/note/content/find")
     Response<FindNoteContentRespDTO> findNoteById(@RequestBody FindNoteContentReqDTO findNoteContentReqDTO);
 
-    @PostMapping(value = "/note/content/delete")
-    Response<?> deleteNoteById(DeleteNoteReqDTO deleteNoteReqDTO);
+    @PostMapping(value = prefix + "/note/content/delete")
+    Response<?> deleteNoteById(@RequestBody DeleteNoteReqDTO deleteNoteReqDTO);
 
     @PostMapping(value = prefix + "/comment/content/batchAdd")
     Response<?> batchAddCommentContent(@RequestBody BatchAddCommentContentReqDTO batchAddCommentContentReqDTO);
 
     @PostMapping(value = prefix + "/comment/content/batchFind")
     Response<List<FindCommentContentRspDTO>> batchFindCommentContent(@RequestBody BatchFindCommentContentReqDTO batchFindCommentContentReqDTO);
- }
+
+    @PostMapping(value = prefix + "/comment/content/delete")
+    Response<?> deleteCommentContent(@RequestBody DeleteCommentContentReqDTO request);
+}

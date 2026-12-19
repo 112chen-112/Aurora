@@ -94,12 +94,12 @@
         select COUNT(1) from t_note_collection
         where note_id = #{noteId} and user_id = #{userId} and status = 1 limit 1;
   </select>
-  <select id="selectNoteIdsByUserId" resultMap="BaseResultMap">
+  <select id="selectNoteIdsByUserId" resultType="long">
     select note_id from t_note_collection where user_id = #{userId} and status = 1;
   </select>
 
-  <select id="selectNoteIsCollected" parameterType="map" resultMap="BaseResultMap">
-    select note_id from t_note_collection where note_id = #{noteId} and user_id = #{userId}
+  <select id="selectNoteIsCollected" parameterType="map" resultType="int">
+    select count(*) from t_note_collection where note_id = #{noteId} and user_id = #{userId}
     and status = 1
   </select>
 

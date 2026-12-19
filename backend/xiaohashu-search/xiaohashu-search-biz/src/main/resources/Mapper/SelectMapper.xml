@@ -3,19 +3,22 @@
 <mapper namespace="com.quanxiaoha.xiaohashu.search.domain.mapper.SelectMapper">
 
     <select id="selectEsNoteIndexData" resultType="map" parameterType="map">
-        select n.id, n.title, n.topic_name as topic, n.type,
+        select n.id, n.title, n.creator_id, n.video_uri, n.type,
+        (select GROUP_CONCAT(t.name ORDER BY r.position_no SEPARATOR ' ')
+         from t_note_topic_rel r join t_topic t on t.id=r.topic_id
+         where r.note_id=n.id and t.is_deleted=0) AS topic,
         SUBSTRING_INDEX(n.img_uris, ',', 1) AS cover,
         DATE_FORMAT(n.create_time, '%Y-%m-%d %H:%i:%s') AS create_time,
         DATE_FORMAT(n.update_time, '%Y-%m-%d %H:%i:%s') AS update_time,
-        u.nickname AS creator_nickname, u.avatar AS creator_avatar,
+        u.nickname AS nickname, u.avatar AS avatar,
         IFNULL(nc.like_total, 0) as like_total,
         IFNULL(nc.collect_total, 0) as collect_total,
         IFNULL(nc.comment_total, 0) as comment_total
         from t_note n left join t_user u on n.creator_id = u.id
         left join t_note_count nc on n.id = nc.note_id
-        where n.visible = 0 and n.`status` = 1
+        where u.status = 0 and u.is_deleted = 0 and n.visible = 0 and n.`status` = 1
         <if test="noteId != null">
-            and n.id = #{noteId} limit 1
+            and n.id = #{noteId}
         </if>
         <if test="userId != null">
             and u.id = #{userId}
@@ -47,17 +50,20 @@
     </select>
 
     <select id="selectEsNoteIndexDataByNoteIds" resultType="map" parameterType="map">
-        select n.id, n.title, n.topic_name as topic, n.type,
+        select n.id, n.title, n.creator_id, n.video_uri, n.type,
+        (select GROUP_CONCAT(t.name ORDER BY r.position_no SEPARATOR ' ')
+         from t_note_topic_rel r join t_topic t on t.id=r.topic_id
+         where r.note_id=n.id and t.is_deleted=0) AS topic,
         SUBSTRING_INDEX(n.img_uris, ',', 1) AS cover,
         DATE_FORMAT(n.create_time, '%Y-%m-%d %H:%i:%s') AS create_time,
         DATE_FORMAT(n.update_time, '%Y-%m-%d %H:%i:%s') AS update_time,
-        u.nickname AS creator_nickname, u.avatar AS creator_avatar,
+        u.nickname AS nickname, u.avatar AS avatar,
         IFNULL(nc.like_total, 0) as like_total,
         IFNULL(nc.collect_total, 0) as collect_total,
         IFNULL(nc.comment_total, 0) as comment_total
         from t_note n left join t_user u on n.creator_id = u.id
         left join t_note_count nc on n.id = nc.note_id
-        where n.visible = 0 and n.`status` = 1
+        where u.status = 0 and u.is_deleted = 0 and n.visible = 0 and n.`status` = 1
         and n.id in
         <foreach collection="noteIds" item="noteId" open="(" separator="," close=")">
             #{noteId}

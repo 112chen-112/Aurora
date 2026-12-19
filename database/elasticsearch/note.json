@@ -4,6 +4,12 @@
       "id": {
         "type": "long"
       },
+      "creator_id": {
+        "type": "long"
+      },
+      "video_uri": {
+        "type": "keyword"
+      },
       "cover": {
         "type": "keyword"
       },

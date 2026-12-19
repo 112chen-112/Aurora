@@ -47,7 +47,7 @@ public class CountChildCommentConsumer implements RocketMQListener<String> {
              .bufferSize(50000)
              .build();
     @Autowired
-    private RedisTemplate<Object, Object> redisTemplate;
+    private RedisTemplate<String, Object> redisTemplate;
 
 
     @Override
@@ -77,21 +77,10 @@ public class CountChildCommentConsumer implements RocketMQListener<String> {
 
         if (CollUtil.isEmpty(map)) return;
 
-        //更新数据库和缓存中对应评论的子评论的计数
-        map.forEach((parentId,dtos)->
-        {
-
-            //TODO 更新缓存中评论计数数据？
-
-            String k = RedisKeyConstant.buildCountCommentKey(parentId);
-            if(redisTemplate.hasKey(k))
-            {
-                redisTemplate.opsForHash().increment(k,
-                        RedisKeyConstant.FIELD_CHILD_COMMENT_TOTAL,
-                        CollUtil.size(dtos));
-            }
-            commentDOMapper.updateChildCommentTotal(parentId,CollUtil.size(dtos));
-        });
+        for (Long parentId : map.keySet()) {
+            commentDOMapper.refreshChildCommentTotal(parentId);
+            redisTemplate.delete(RedisKeyConstant.buildCountCommentKey(parentId));
+        }
 
         //子评论计数完成后，发送一条MQ去更新热度值
         //这里的Id全都是一级评论，刚好用来更新heat

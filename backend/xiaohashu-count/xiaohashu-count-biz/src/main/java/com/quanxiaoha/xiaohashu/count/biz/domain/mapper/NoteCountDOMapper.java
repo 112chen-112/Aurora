@@ -20,6 +20,6 @@ public interface NoteCountDOMapper {
 
     int insertOrUpdateCollectTotalByNoteId(@Param("noteId") Long noteId,@Param("count")Integer count);
 
-    int insertOrUpdateCommentTotalByNoteId(@Param("count") int count, @Param("noteId") Long noteId);
+    int refreshCommentTotal(@Param("noteId") Long noteId);
 
 }

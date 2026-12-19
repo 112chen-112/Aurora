@@ -102,14 +102,14 @@
   </select>
 
   <select id="selectLikedByUserIdAndLimit" resultMap="BaseResultMap" parameterType="map">
-    select note_id,create_time from t_note_like where user_id = #{userId}
+    select note_id,create_time from t_note_like where user_id = #{userId} and status = 1
             order by create_time desc limit #{limit}
   </select>
 
   <insert id="insertOrUpdate"  parameterType="com.quanxiaoha.xiaohashu.note.biz.domain.dataobject.NoteLikeDO">
     insert into t_note_like (user_id, note_id, create_time, status)
     values (#{userId},#{noteId},#{createTime},#{status})
-    on duplicate key update create_time = #{createTime} and status = #{status};
+    on duplicate key update create_time = #{createTime}, status = #{status};
 
   </insert>
 

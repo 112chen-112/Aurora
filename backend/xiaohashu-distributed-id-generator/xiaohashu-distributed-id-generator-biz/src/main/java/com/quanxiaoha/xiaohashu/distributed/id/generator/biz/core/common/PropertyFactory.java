@@ -13,6 +13,9 @@ public class PropertyFactory {
         try {
             prop.load(PropertyFactory.class.getClassLoader().getResourceAsStream("leaf.properties"));
             // Leaf reads this file directly, outside Spring's configuration system.
+            prop.setProperty("leaf.jdbc.url", System.getenv().getOrDefault("LEAF_JDBC_URL", prop.getProperty("leaf.jdbc.url")));
+            prop.setProperty("leaf.snowflake.zk.address", System.getenv().getOrDefault("LEAF_ZK_ADDRESS",
+                    prop.getProperty("leaf.snowflake.zk.address")));
             prop.setProperty("leaf.jdbc.username", System.getenv().getOrDefault("MYSQL_USERNAME", prop.getProperty("leaf.jdbc.username", "")));
             prop.setProperty("leaf.jdbc.password", System.getenv().getOrDefault("MYSQL_PASSWORD", prop.getProperty("leaf.jdbc.password", "")));
         } catch (IOException e) {

@@ -8,6 +8,8 @@ import lombok.Data;
 import lombok.NoArgsConstructor;
 
 import java.util.List;
+import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.Size;
 
 @Data
 @AllArgsConstructor
@@ -25,9 +27,19 @@ public class UpdateNoteReqVO {
 
     private String videoUri;
 
+    @NotBlank
+    @Size(max=64)
     private String title;
 
     private String content;
 
     private Long topicId;
+
+    private Long channelId;
+
+    @Size(max=10)
+    private List<Long> topicIds;
+
+    @Size(max=10)
+    private List<String> newTopicNames;
 }

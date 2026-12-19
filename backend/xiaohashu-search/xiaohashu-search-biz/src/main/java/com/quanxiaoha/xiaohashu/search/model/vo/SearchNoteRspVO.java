@@ -1,6 +1,8 @@
 package com.quanxiaoha.xiaohashu.search.model.vo;
 
 
+import com.fasterxml.jackson.databind.annotation.JsonSerialize;
+import com.fasterxml.jackson.databind.ser.std.ToStringSerializer;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Data;
@@ -17,7 +19,11 @@ public class SearchNoteRspVO {
     /**
      * 笔记ID
      */
+    @JsonSerialize(using = ToStringSerializer.class)
     private Long noteId;
+    private String creatorId;
+    private String videoUri;
+    private Integer type;
 
     /**
      * 封面

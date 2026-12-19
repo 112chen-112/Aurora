@@ -2,7 +2,7 @@
   <div class="p-[16px]" @scroll="handleScroll" ref="commentListRef">
     <!-- 只在有评论时显示评论数量 -->
     <div v-if="comments && comments.length > 0" class="text-[14px] ml-[8px] mb-[12px] text-gray-500">
-      共 {{ total }} 条评论
+      共 {{ total }} 条主评论
     </div>
     
     <!-- 评论列表 -->
@@ -11,6 +11,7 @@
         v-for="comment in comments" 
         :key="comment.commentId" 
         :comment="comment"
+        @delete="$emit('delete', $event)"
         @reply="$emit('reply', $event)"
         @expand-replies="$emit('expand-replies', $event)"
         @like="$emit('like', $event)"
@@ -64,7 +65,7 @@ const props = defineProps({
   }
 })
 
-const emit = defineEmits(['load-more', 'click-comment', 'reply'])
+const emit = defineEmits(['load-more', 'click-comment', 'reply', 'expand-replies', 'like', 'delete'])
 const commentListRef = ref(null)
 
 // 处理滚动事件

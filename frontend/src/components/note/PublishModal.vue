@@ -467,6 +467,7 @@
               <!-- 发布按钮 -->
               <button 
                 class="flex-1 bg-[#ff2442] text-white py-3 rounded-full font-bold text-[18px] hover:opacity-90 cursor-pointer transition-all"
+                :disabled="isPublishing || isUploading"
                 @click="handlePublish"
               >
                 发布笔记
@@ -693,6 +694,7 @@ const handleFileChange = async (e) => {
     
     console.log('上传完成，文件数量:', files.value.length, '文件URL数量:', fileUrls.value.length)
   } catch (error) {
+    files.value = files.value.slice(0, fileUrls.value.length)
     console.error('文件上传出错:', error)
     message.show({ type: 'error', content: '文件上传出错，请重试' })
   } finally {
@@ -704,6 +706,7 @@ const handleFileChange = async (e) => {
 
 // 移除文件
 const removeFile = (index) => {
+  if (isUploading.value || isPublishing.value) return
   // 同时移除本地文件和对应的URL
   files.value.splice(index, 1)
   fileUrls.value.splice(index, 1)
@@ -818,6 +821,7 @@ const createNewTopic = () => {
   if (!topicKeyword.value.trim()) return
   
   const topicName = topicKeyword.value.trim()
+  if (Array.from(topicName).length > 12) return message.show('话题名不能超过 12 个字')
   
   // 检查是否已经添加过相同的话题
   if (selectedTopics.value.some(t => t.name.toLowerCase() === topicName.toLowerCase())) {
@@ -933,7 +937,9 @@ const closeChannelSelector = (e) => {
 }
 
 // 修改发布处理，对接后端接口
+const isPublishing = ref(false)
 const handlePublish = async () => {
+  if (isPublishing.value || isUploading.value) return
   // 重置错误状态
   errors.value = {
     title: !title.value.trim(),
@@ -970,19 +976,17 @@ const handlePublish = async () => {
   }
   
   try {
-    // 准备话题数据
-    // 对于已有话题，提交ID；对于新话题，提交名称字符串
-    const topics = selectedTopics.value.map(topic => {
-      return topic.id ? topic.id : topic.name
-    })
-    
+    if (selectedTopics.value.length > 10) return message.show('最多选择 10 个话题')
+    const topicIds = selectedTopics.value.filter(t => t.id != null).map(t => t.id)
+    const newTopicNames = selectedTopics.value.filter(t => t.id == null).map(t => t.name.trim())
+
     // 准备发布数据
     const noteData = {
       type: noteType.value === 'video' ? 1 : 0, // 0 图文，1视频
       title: title.value.trim(),
       content: content.value.trim(),
       channelId: selectedChannel.value.id,
-      topics: topics
+      topicIds, newTopicNames
     }
     
     // 根据笔记类型添加不同的文件字段
@@ -994,7 +998,7 @@ const handlePublish = async () => {
       noteData.imgUris = fileUrls.value
     }
     
-    console.log('发布笔记数据:', noteData)
+    isPublishing.value = true
     
     // 调用发布接口
     const res = await publishNote(noteData)
@@ -1003,7 +1007,7 @@ const handlePublish = async () => {
       // 发布成功
       message.show('发布成功')
       onClose()
-      router.push('/discover')
+      await router.push('/discover')
       location.reload()
     } else {
       // 发布失败
@@ -1012,11 +1016,14 @@ const handlePublish = async () => {
   } catch (error) {
     console.error('发布笔记出错:', error)
     message.show('发布失败')
+  } finally {
+    isPublishing.value = false
   }
 }
 
 // 修改关闭处理，重置所有状态
 const onClose = () => {
+  if (isUploading.value) return
   emit('update:visible', false)
   title.value = ''
   content.value = ''

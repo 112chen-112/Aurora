@@ -14,3 +14,4 @@ if size>=100 then
 end
 
 redis.call('ZADD',key,timeStamp,noteId);
+return 0

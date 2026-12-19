@@ -13,6 +13,7 @@ import org.apache.rocketmq.client.producer.SendCallback;
 import org.apache.rocketmq.client.producer.SendResult;
 import org.apache.rocketmq.common.message.Message;
 import org.apache.rocketmq.spring.annotation.RocketMQMessageListener;
+import org.apache.rocketmq.spring.annotation.ConsumeMode;
 import org.apache.rocketmq.spring.core.RocketMQListener;
 import org.apache.rocketmq.spring.core.RocketMQTemplate;
 import org.springframework.messaging.support.MessageBuilder;
@@ -22,7 +23,7 @@ import java.util.Objects;
 
 @Component
 @Slf4j
-@RocketMQMessageListener(topic = MQConstants.TOPIC_COLLECT_OR_UNCOLLECT,
+@RocketMQMessageListener(consumeMode = ConsumeMode.ORDERLY, topic = MQConstants.TOPIC_COLLECT_OR_UNCOLLECT,
 consumerGroup = "xiaohashu_group_" + MQConstants.TOPIC_COLLECT_OR_UNCOLLECT)
 public class CollectUnCollect2DBConsumer implements RocketMQListener<Message> {
 
@@ -39,11 +40,11 @@ public class CollectUnCollect2DBConsumer implements RocketMQListener<Message> {
 
         rateLimiter.acquire();
         String tag = message.getTags();
-        String body = new String(message.getBody());
+        String body = new String(message.getBody(), java.nio.charset.StandardCharsets.UTF_8);
         if(Objects.equals(tag,MQConstants.TAG_COLLECT))
         {
             handleCollect(body);
-        }else {
+        }else if (Objects.equals(tag,MQConstants.TAG_UnCollect)) {
             handleUnCollect(body);
         }
         log.info("==> CollectUnCollectNoteConsumer 消费了消息 {}, tags: {}", body, tag);
@@ -61,7 +62,7 @@ public class CollectUnCollect2DBConsumer implements RocketMQListener<Message> {
                 .userId(dto.getUserId())
                 .build();
 
-        sendMQ2CountService(body, n);
+        if (noteCollectionDOMapper.update2UnCollectByUserIdAndNoteId(n)>0) sendMQ2CountService(body);
 
         //发送
     }
@@ -78,13 +79,13 @@ public class CollectUnCollect2DBConsumer implements RocketMQListener<Message> {
                 .userId(dto.getUserId())
                 .build();
 
+        if (noteCollectionDOMapper.selectCountByUserIdAndNoteId(dto.getUserId(),dto.getNoteId())>0) return;
         noteCollectionDOMapper.insertOrUpdate(n);
         //发送MQ给计数服务
-        sendMQ2CountService(body, n);
+        sendMQ2CountService(body);
     }
 
-    private void sendMQ2CountService(String body, NoteCollectionDO n) {
-        noteCollectionDOMapper.update2UnCollectByUserIdAndNoteId(n);
+    private void sendMQ2CountService(String body) {
         String countDestination = MQConstants.TOPIC_COUNT_NOTE_COLLECT;
         org.springframework.messaging.Message<String> message = MessageBuilder.withPayload(body).build();
         rocketMQTemplate.asyncSend(countDestination, message, new SendCallback() {

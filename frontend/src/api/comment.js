@@ -28,3 +28,6 @@ export function unlikeComment(commentId) {
     return axios.post(`${API_PREFIX}/unlike`, {commentId})
 }
 
+export function deleteComment(commentId) {
+    return axios.post(`${API_PREFIX}/delete`, { commentId })
+}

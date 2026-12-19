@@ -1,6 +1,7 @@
 package com.quanxiaoha.xiaohahsu.kv.biz.controller;
 
 
+import com.quanxiaoha.xiaohashu.kv.dto.req.DeleteCommentContentReqDTO;
 import com.quanxiaoha.framework.biz.operationlog.aspect.ApiOperationLog;
 import com.quanxiaoha.framework.common.response.Response;
 
@@ -37,4 +38,8 @@ public class CommentContentController {
         return commentContentService.batchFindCommentContent(batchFindCommentContentReqDTO);
     }
 
+    @PostMapping("/comment/content/delete")
+    public Response<?> deleteCommentContent(@Validated @RequestBody DeleteCommentContentReqDTO request) {
+        return commentContentService.deleteCommentContent(request);
+    }
 }

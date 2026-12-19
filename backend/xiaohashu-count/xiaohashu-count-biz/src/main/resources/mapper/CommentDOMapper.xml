@@ -222,16 +222,20 @@
     where id = #{id,jdbcType=BIGINT}
   </update>
 
-  <update id="updateChildCommentTotal" parameterType="map">
-    update t_comment
-    set child_comment_total = child_comment_total + #{count}, update_time = now()
-    where id = #{parentId} and level = 1
+  <!-- 以已落库的明细为准，消息重放和删除后的迟到消息不会额外累加。 -->
+  <update id="refreshChildCommentTotal">
+    UPDATE t_comment parent
+    LEFT JOIN (
+      SELECT parent_id, COUNT(*) AS children, SUM(reply_comment_id = parent_id) AS direct_replies
+      FROM t_comment WHERE parent_id = #{parentId} AND level = 2 GROUP BY parent_id
+    ) child ON child.parent_id = parent.id
+    SET parent.child_comment_total = COALESCE(child.children, 0),
+        parent.reply_total = COALESCE(child.direct_replies, 0), parent.update_time = NOW()
+    WHERE parent.id = #{parentId} AND parent.level = 1
   </update>
-  <update id="updateLikeTotalByCommentId" parameterType="map">
-    update t_comment
-    set like_total = like_total + #{count}, update_time = now()
-    where id = #{commentId}
+  <update id="refreshLikeTotal">
+    UPDATE t_comment SET like_total = (SELECT COUNT(*) FROM t_comment_like WHERE comment_id = #{commentId}),
+        update_time = NOW()
+    WHERE id = #{commentId}
   </update>
-
-
 </mapper>

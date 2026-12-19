@@ -8,7 +8,6 @@ import cn.dev33.satoken.exception.NotRoleException;
 import cn.dev33.satoken.reactor.filter.SaReactorFilter;
 import cn.dev33.satoken.router.SaRouter;
 import cn.dev33.satoken.stp.StpUtil;
-import cn.dev33.satoken.util.SaResult;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -17,6 +16,8 @@ import org.springframework.context.annotation.Configuration;
 @Configuration
 public class SaTokenConfig {
 
+    public static final String VERIFIED_USER = SaTokenConfig.class.getName() + ".userId";
+
     @Bean
     public SaReactorFilter saReactorFilter()
     {
@@ -24,14 +25,18 @@ public class SaTokenConfig {
                 .addInclude("/**")
                 .addExclude()
                 .setAuth(obj->{
-                    log.info("==================> SaReactorFilter Path: {}", SaHolder.getRequest().getRequestPath());
-                    log.info("==================> SaReactorFilter token={}", StpUtil.getTokenValue());
-                    log.info("==================> SaReactorFilter isLogin={}", StpUtil.isLogin());
                     SaRouter.match("/**")
                             .notMatch("/auth/login")
                             .notMatch("/auth/verification/code/send")
-                            .check(r->StpUtil.checkLogin());
-                    SaRouter.match("/auth/logout", r -> StpUtil.checkPermission("app:note:publish"));
+                            .notMatch("/note/channel/list", "/note/topic/list", "/note/discover/note/list",
+                                    "/note/note/detail", "/note/note/isLikedAndCollectedData",
+                                    "/comment/comment/list", "/comment/comment/child/list",
+                                    "/user/user/profile", "/note/profile/note/list", "/search/search/note")
+                            .check(r -> StpUtil.checkLogin());
+                    // 认证回调中可以使用 Sa-Token 上下文，后续响应式过滤器从本次请求读取身份。
+                    Object userId = StpUtil.getLoginIdDefaultNull();
+                    if (userId != null) SaHolder.getStorage().set(VERIFIED_USER, userId.toString());
+
                 })
                 .setError(e->{
                     if(e instanceof NotLoginException)

@@ -1,6 +1,7 @@
 package com.quanxiaoha.xiaohashu.data.align.consumer;
 
 
+import com.quanxiaoha.framework.common.util.RedisMembership;
 import com.quanxiaoha.framework.common.util.JsonUtil;
 import com.quanxiaoha.xiaohashu.data.align.constants.MQConstants;
 import com.quanxiaoha.xiaohashu.data.align.constants.RedisKeyConstants;
@@ -12,12 +13,10 @@ import lombok.extern.slf4j.Slf4j;
 import org.apache.rocketmq.spring.annotation.RocketMQMessageListener;
 import org.apache.rocketmq.spring.core.RocketMQListener;
 import org.springframework.beans.factory.annotation.Value;
-import org.springframework.core.io.ClassPathResource;
 import org.springframework.data.redis.core.RedisTemplate;
 import org.springframework.data.redis.core.script.DefaultRedisScript;
 
 import org.springframework.data.redis.core.script.RedisScript;
-import org.springframework.scripting.support.ResourceScriptSource;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.support.TransactionTemplate;
 
@@ -52,16 +51,16 @@ public class TodayNoteLikeIncrementData2DBConsumer implements RocketMQListener<S
         Long noteId = dto.getNoteId();
         Long creatorId = dto.getNoteCreatorId();
         String date = LocalDate.now().format(DateTimeFormatter.ofPattern("yyyyMMdd"));
-        String userBloomKey = RedisKeyConstants.buildBloomUserNoteLikeUserIdListKey(date);
-        String noteBloomKey = RedisKeyConstants.buildBloomUserNoteLikeNoteIdListKey(date);
+        String userBloomKey = RedisMembership.key(RedisKeyConstants.buildBloomUserNoteLikeUserIdListKey(date));
+        String noteBloomKey = RedisMembership.key(RedisKeyConstants.buildBloomUserNoteLikeNoteIdListKey(date));
 
 
         //通过两个布隆过滤器分别判断是否进行数据对齐，然后分别入库
         DefaultRedisScript<Long> script = new DefaultRedisScript<>();
-        script.setScriptSource(new ResourceScriptSource(new ClassPathResource("/lua/bloom_today_note_like_check.lua")));
+        script.setScriptText(RedisMembership.script("bloom_today_note_like_check.lua"));
         script.setResultType(Long.class);
 
-        RedisScript<Long> addBloomScript = RedisScript.of("return redis.call('BF.ADD',KEYS[1],ARGV[1])",Long.class);
+        RedisScript<Long> addBloomScript = RedisScript.of(RedisMembership.script("bloom_add.lua"),Long.class);
         Long result = redisTemplate.execute(script, Collections.singletonList(noteBloomKey), noteId);
         if(Objects.equals(0L,result))//布隆过滤器没有就绝对没有，落库进行数据对齐，但是如果用户给同一个用户的
         {

@@ -3,6 +3,7 @@ package com.quanxiaoha.xiaohashu.auth.model.vo.user;
 
 import com.quanxiaoha.xiaohashu.auth.validator.PhoneNumber;
 import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.NotNull;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Data;
@@ -22,6 +23,6 @@ public class UserLoginReqVO {
 
     private String password;
 
-    @NotBlank(message = "登录类型不能为空！")
+    @NotNull(message = "登录类型不能为空！")
     private Integer type;
 }

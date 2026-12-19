@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="480" height="560" viewBox="0 0 480 560" role="img">
+  <title>傍晚的图书馆</title>
+  <defs>
+    <linearGradient id="sky" x2="0" y2="1">
+      <stop stop-color="#513878"/><stop offset=".66" stop-color="#f68c70"/><stop offset="1" stop-color="#382b59"/>
+    </linearGradient>
+  </defs>
+  <rect width="480" height="560" fill="url(#sky)"/>
+  <text x="41" y="68" fill="#ffdaa0" font-size="21" letter-spacing="4" font-family="sans-serif">AURORA / 01</text>
+  <circle cx="344" cy="249" r="80" fill="#ffe1a4"/>
+  <path d="M0 320 302 186 480 278V600H0Z" fill="#47305c"/>
+  <path d="M0 320 302 186V600H0Z" fill="#312447"/>
+  <path d="M26 352 276 246M26 434 276 328M26 516 276 410" stroke="#ffd599" stroke-dasharray="24 8" stroke-width="42"/>
+  <path d="m328 250 140 72m-140 14 140 72m-140 14 140 72" stroke="#ad6b87" stroke-dasharray="14 7" stroke-width="42"/>
+  <path d="M0 536 480 472V600H0Z" fill="#221d40"/>
+</svg>

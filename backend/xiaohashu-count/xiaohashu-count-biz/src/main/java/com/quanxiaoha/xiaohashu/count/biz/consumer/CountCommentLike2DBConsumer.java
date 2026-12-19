@@ -11,6 +11,9 @@ import lombok.extern.slf4j.Slf4j;
 import org.apache.rocketmq.spring.annotation.RocketMQMessageListener;
 import org.apache.rocketmq.spring.core.RocketMQListener;
 import org.springframework.stereotype.Component;
+import com.quanxiaoha.xiaohashu.count.biz.constants.RedisKeyConstant;
+import org.apache.rocketmq.spring.core.RocketMQTemplate;
+import org.springframework.data.redis.core.RedisTemplate;
 
 import java.util.List;
 
@@ -24,6 +27,11 @@ public class CountCommentLike2DBConsumer implements RocketMQListener<String> {
 
     @Resource
     private CommentDOMapper commentDOMapper;
+
+    @Resource
+    private RedisTemplate<String, Object> redisTemplate;
+    @Resource
+    private RocketMQTemplate rocketMQTemplate;
 
     // 每秒创建 5000 个令牌
     private RateLimiter rateLimiter = RateLimiter.create(5000);
@@ -43,14 +51,13 @@ public class CountCommentLike2DBConsumer implements RocketMQListener<String> {
         }
 
         if (CollUtil.isNotEmpty(countList)) {
-            // 更新评论点赞数
-            countList.forEach(item -> {
-                Long commentId = item.getCommentId();
-                Integer count = item.getCount();
-
-                commentDOMapper.updateLikeTotalByCommentId(count, commentId);
-            });
+            List<Long> ids = countList.stream().map(AggregationCountLikeUnlikeCommentMqDTO::getCommentId)
+                    .distinct().toList();
+            for (Long id : ids) {
+                commentDOMapper.refreshLikeTotal(id);
+                redisTemplate.delete(RedisKeyConstant.buildCountCommentKey(id));
+            }
+            rocketMQTemplate.convertAndSend(MQConstants.TOPIC_COMMENT_HEAT_UPDATE, JsonUtil.toJsonString(ids));
         }
     }
-
 }

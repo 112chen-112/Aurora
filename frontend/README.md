@@ -1,6 +1,6 @@
 # Aurora 前端
 
-本目录来自 2025 年 4 月 4 日小哈书代码包中的 `xiaohashu-vue3.zip`。保留原工程的页面、文案、资源和依赖锁文件。仓库的 `backend/` 是小组已有的后端版本。
+本目录来自 2025 年 4 月 4 日小哈书代码包中的 `xiaohashu-vue3.zip`。课程版沿用原有 Vue 3 和 Pinia，增加作者编辑和删除笔记、删除评论、取消关注、密码登录和互动分析，并调整多话题发布及接口字段。
 
 ## 本地启动
 
@@ -27,16 +27,20 @@ npm run dev
 
 部署静态文件时，需要由 Web 服务器转发 `/api/` 请求并移除该前缀。直接访问前端路由时，服务器应返回 `index.html`。
 
-## 与现有后端联调
+## 课程版联调
 
-下表根据 [前端请求代码](src/api)、[网关路由](../backend/xiaohashu-gateway/src/main/resources/application.yaml) 和现有后端控制器整理。路径均为移除 `/api` 后的网关请求路径。运行时若加载了外部配置，请以实际配置为准。
+下列路径已移除 `/api` 前缀。认证与网关统一采用 `Authorization: Bearer <token>`，更新配置后请重新登录。外部 Nacos 配置如有同名属性，需要同步调整。
 
-| 页面或操作 | 网关路径 | 需核对的内容 |
+| 操作 | 网关路径 | 预期 |
 | --- | --- | --- |
-| 发现页 | `/note/channel/list`、`/note/discover/note/list` | 当前笔记服务缺少频道和发现页列表接口。优先联调这两项。 |
-| 个人主页 | `/user/user/profile`、`/note/profile/note/list` | 当前用户和笔记服务缺少对应查询接口。登录后也会请求个人资料。 |
-| 话题与互动状态 | `/note/topic/list`、`/note/note/isLikedAndCollectedData` | 需要补齐话题列表及当前用户点赞、收藏状态查询。 |
-| 图片和视频上传 | `/oss/file/upload` | 文件服务有上传接口，仓库内的网关配置尚未声明 `/oss/**` 路由。 |
-| 登录态 | 需要身份验证的请求 | 前端发送 `Authorization: Bearer <token>`，网关配置的令牌名为 `satoken`。联调时检查请求头、Cookie 和服务端解析方式。 |
+| 发现与筛选 | `/note/channel/list`、`/note/discover/note/list` | 区分无结果与加载失败，支持重试 |
+| 密码登录 | `/auth/login`、`/user/user/profile` | 登录类型 2，用户资料来自数据库 |
+| 个人页 | `/note/profile/note/list` | 类型 1、2、3 分别为发布、收藏、点赞 |
+| 多话题图文 | `/oss/file/upload`、`/note/topic/list`、`/note/note/publish` | 上传返回可访问地址，提交频道、已有话题和新话题 |
+| 笔记详情 | `/note/note/detail`、`/note/note/isLikedAndCollectedData` | 详情返回话题、正文及明细计数 |
+| 作者操作 | `/note/note/update`、`/note/note/delete` | 编辑标题与正文，删除需确认，后端校验作者 |
+| 关注与取消 | `/relation/relation/follow`、`/relation/relation/unfollow` | 分别传 `followUserId` 和 `unfollowUserId`。关注状态以当前登录者为准 |
+| 删除评论 | `/comment/comment/delete` | 传 `commentId`，仅评论作者可操作。确认后连同该条评论下的回复一起删除 |
+| 互动分析 | `/note/analytics/overview` | 登录后进入 `/overview`，查看公开笔记排行、话题和统计差异 |
 
-原代码包的后端包含 `DiscoverController`、`ChannelController`、`ProfileController` 和 `TopicController` 等实现，可用于比对接口。构建前端不需要启动中间件，验证真实业务数据需要启动相关服务。
+开发代理只在 `npm run dev` 下生效。真实联调需要[课程数据库和后端服务](../docs/课程版结构与验证.md)。`tests/frontend_check.cjs` 使用模拟接口，`tests/live_browser.cjs` 操作真实页面。启动时设置 `AURORA_DEVTOOLS=true` 可打开 Vue 调试浮窗。详见[真实联调与验收](../docs/真实联调与验收.md)。

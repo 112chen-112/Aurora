@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="480" height="560" viewBox="0 0 480 560" role="img">
+  <title>自习室选座指南</title>
+  <defs>
+    <linearGradient id="sky" x2="0" y2="1">
+      <stop stop-color="#78b7bc"/><stop offset=".66" stop-color="#dfebd6"/><stop offset="1" stop-color="#174555"/>
+    </linearGradient>
+  </defs>
+  <rect width="480" height="560" fill="url(#sky)"/>
+  <text x="41" y="68" fill="#fff6ce" font-size="21" letter-spacing="4" font-family="sans-serif">AURORA / 02</text>
+  <rect x="53" y="118" width="374" height="292" rx="5" fill="#e6f4ef"/>
+  <path d="M63 295 142 213 275 298 396 176 417 205V391H63Z" fill="#83bab2"/>
+  <path d="M53 262H427M240 118V406" stroke="#fff8df" stroke-width="15"/>
+  <path d="M0 345h480v255H0z" fill="#356369"/>
+  <path d="m35 372 361 0 73 119H0Z" fill="#ecb879"/>
+  <path d="M119 425v-86a35 35 0 0 1 70 0v86m-35-121v-37" fill="#28545a" stroke="#28545a" stroke-width="9"/>
+  <path d="M95 345q62-104 118 0Z" fill="#ffedab"/>
+  <path d="m244 390 75 4 27 51-89-7z" fill="#f5f2e1"/>
+  <rect x="129" y="460" width="218" height="159" rx="48" fill="#193e50"/>
+</svg>

@@ -4,7 +4,6 @@ import com.alibaba.nacos.shaded.com.google.common.collect.Lists;
 import com.github.phantomthief.collection.BufferTrigger;
 import com.quanxiaoha.framework.common.util.JsonUtil;
 import com.quanxiaoha.xiaohashu.count.biz.constants.MQConstants;
-import com.quanxiaoha.xiaohashu.count.biz.constants.RedisKeyConstant;
 import com.quanxiaoha.xiaohashu.count.biz.enums.LikeUnlikeCommentTypeEnum;
 import com.quanxiaoha.xiaohashu.count.biz.model.dto.AggregationCountLikeUnlikeCommentMqDTO;
 import com.quanxiaoha.xiaohashu.count.biz.model.dto.CountLikeUnlikeCommentMqDTO;
@@ -15,7 +14,6 @@ import org.apache.rocketmq.client.producer.SendResult;
 import org.apache.rocketmq.spring.annotation.RocketMQMessageListener;
 import org.apache.rocketmq.spring.core.RocketMQListener;
 import org.apache.rocketmq.spring.core.RocketMQTemplate;
-import org.springframework.data.redis.core.RedisTemplate;
 import org.springframework.messaging.Message;
 import org.springframework.messaging.support.MessageBuilder;
 import org.springframework.stereotype.Component;
@@ -46,8 +44,6 @@ public class CountCommentLikeConsumer implements RocketMQListener<String> {
             .setConsumerEx(this::consumeMessage) // 设置消费者方法
             .build();
 
-    @Resource
-    private RedisTemplate<String,Object> redisTemplate;
 
     @Resource
     private RocketMQTemplate rocketMQTemplate;
@@ -104,25 +100,6 @@ public class CountCommentLikeConsumer implements RocketMQListener<String> {
         }
 
         log.info("## 【评论点赞数】聚合后的计数数据: {}", JsonUtil.toJsonString(countList));
-        // 更新 Redis
-        countList.forEach(item -> {
-            // 评论 ID
-            Long commentId = item.getCommentId();
-            // 聚合后的计数
-            Integer count = item.getCount();
-
-            // Redis 中评论计数 Hash Key
-            String countCommentRedisKey = RedisKeyConstant.buildCountCommentKey(commentId);
-            // 判断 Redis 中 Hash 是否存在
-            boolean isCountCommentExisted = redisTemplate.hasKey(countCommentRedisKey);
-
-            // 若存在才会更新
-            // (因为缓存设有过期时间，考虑到过期后，缓存会被删除，这里需要判断一下，存在才会去更新，而初始化工作放在查询计数来做)
-            if (isCountCommentExisted) {
-                // 对目标用户 Hash 中的点赞数字段进行计数操作
-                redisTemplate.opsForHash().increment(countCommentRedisKey, RedisKeyConstant.FIELD_LIKE_TOTAL, count);
-            }
-        });
         // 发送 MQ, 评论点赞数据落库
         Message<String> message = MessageBuilder.withPayload(JsonUtil.toJsonString(countList))
                 .build();

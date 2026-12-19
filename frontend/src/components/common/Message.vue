@@ -1,8 +1,8 @@
 <template>
   <Transition name="fade">
     <div 
-      v-if="visible"
-      class="fixed left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 z-[10000] bg-[#333] text-white px-6 py-3
+      v-if="visible" role="status"
+      class="fixed left-1/2 top-4 -translate-x-1/2 pointer-events-none z-[10000] bg-[#333] text-white px-6 py-3
        rounded-full whitespace-nowrap font-bold"
     >
       {{ message }}
@@ -15,13 +15,15 @@ import { ref } from 'vue'
 
 const visible = ref(false)
 const message = ref('')
+let hideTimer
 
 // 显示消息
 const show = (msg, duration = 2000) => {
   message.value = msg
   visible.value = true
   
-  setTimeout(() => {
+  clearTimeout(hideTimer)
+  hideTimer = setTimeout(() => {
     visible.value = false
   }, duration)
 }
@@ -42,4 +44,4 @@ defineExpose({
 .fade-leave-to {
   opacity: 0;
 }
-</style> 
+</style>

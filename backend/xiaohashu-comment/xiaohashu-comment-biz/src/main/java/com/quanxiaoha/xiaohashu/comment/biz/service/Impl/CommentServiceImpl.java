@@ -1,5 +1,6 @@
 package com.quanxiaoha.xiaohashu.comment.biz.service.Impl;
 
+import com.quanxiaoha.framework.common.util.RedisMembership;
 import cn.hutool.core.collection.CollUtil;
 import cn.hutool.core.util.RandomUtil;
 import com.alibaba.nacos.shaded.com.google.common.base.Preconditions;
@@ -21,7 +22,6 @@ import com.quanxiaoha.xiaohashu.comment.biz.domain.dataobject.CommentDO;
 import com.quanxiaoha.xiaohashu.comment.biz.domain.dataobject.CommentLikeDO;
 import com.quanxiaoha.xiaohashu.comment.biz.domain.mapper.CommentDOMapper;
 import com.quanxiaoha.xiaohashu.comment.biz.domain.mapper.CommentLikeDOMapper;
-import com.quanxiaoha.xiaohashu.comment.biz.domain.mapper.NoteCountDOMapper;
 import com.quanxiaoha.xiaohashu.comment.biz.enums.*;
 import com.quanxiaoha.xiaohashu.comment.biz.model.dto.LikeUnlikeCommentMqDTO;
 import com.quanxiaoha.xiaohashu.comment.biz.model.dto.PublishCommentMqDTO;
@@ -36,21 +36,19 @@ import com.quanxiaoha.xiaohashu.kv.dto.req.FindCommentContentReqDTO;
 import com.quanxiaoha.xiaohashu.kv.dto.resp.FindCommentContentRspDTO;
 import com.quanxiaoha.xiaohashu.user.dto.resp.FindUserByIdRespDTO;
 import jakarta.annotation.Resource;
+import org.springframework.jdbc.core.JdbcTemplate;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.lang3.StringUtils;
-import org.apache.logging.log4j.util.Strings;
 import org.apache.rocketmq.client.producer.SendCallback;
 import org.apache.rocketmq.client.producer.SendResult;
 import org.apache.rocketmq.spring.core.RocketMQTemplate;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.core.io.ClassPathResource;
 import org.springframework.dao.DataAccessException;
 import org.springframework.data.redis.core.*;
 import org.springframework.data.redis.core.script.DefaultRedisScript;
 import org.springframework.messaging.Message;
 import org.springframework.messaging.support.MessageBuilder;
 import org.springframework.scheduling.concurrent.ThreadPoolTaskExecutor;
-import org.springframework.scripting.support.ResourceScriptSource;
 import org.springframework.stereotype.Service;
 
 import java.time.LocalDateTime;
@@ -66,6 +64,23 @@ public class CommentServiceImpl implements CommentService {
     private CommentLikeDOMapper commentLikeDOMapper;
 
     @Resource
+    private JdbcTemplate db;
+
+    public static void evictLocalComments(Collection<Long> ids) {
+        LOCAL_CACHE.invalidateAll(ids);
+    }
+
+    private void requireReadable(Long noteId, Long parentId) {
+        int rows = db.queryForObject("""
+                SELECT COUNT(*) FROM t_note n JOIN t_user u ON n.creator_id=u.id
+                WHERE n.id=COALESCE(?,(SELECT note_id FROM t_comment WHERE id=?))
+                  AND n.status=1 AND u.status=0 AND u.is_deleted=0
+                  AND (n.visible=0 OR n.creator_id=?)
+                """, Integer.class,noteId,parentId,LoginUserContextHolder.getUserId());
+        if (rows==0) throw new BizException(ResponseCodeEnum.COMMENT_NOT_FOUND);
+    }
+
+    @Resource
     private DistributedIdGeneratorRpcService distributedIdGeneratorRpcService;
     @Resource
     private RocketMQTemplate rocketMQTemplate;
@@ -75,8 +90,7 @@ public class CommentServiceImpl implements CommentService {
     private CommentDOMapper commentDOMapper;
     @Resource
     private KeyValueRpcService keyValueRpcService;
-    @Resource
-    private NoteCountDOMapper noteCountDOMapper;
+
     @Resource
     private UserRpcService userRpcService;
     @Resource
@@ -99,6 +113,13 @@ public class CommentServiceImpl implements CommentService {
     @Override
     public Response<?> publishComment(PublishCommentReqVO publishCommentReqVO) {
         String content = publishCommentReqVO.getContent();
+        Long noteId = publishCommentReqVO.getNoteId();
+        Long replyId = publishCommentReqVO.getReplyCommentId();
+        requireReadable(noteId, null);
+        if (replyId != null && replyId != 0 && db.queryForObject(
+                "SELECT COUNT(*) FROM t_comment WHERE id=? AND note_id=?", Integer.class, replyId, noteId) == 0) {
+            throw new BizException(ResponseCodeEnum.PARENT_COMMENT_NOT_FOUND);
+        }
         String imageUrl = publishCommentReqVO.getImageUrl();
         Preconditions.checkArgument(StringUtils.isNotBlank(content) || StringUtils.isNotBlank(imageUrl),
                 "评论正文和图片不能同时为空");
@@ -122,7 +143,7 @@ public class CommentServiceImpl implements CommentService {
         String destination = MQConstants.TOPIC_PUBLISH_COMMENT;
         sendMqRetryHelper.asyncSend(destination,JsonUtil.toJsonString(dto));
 
-        return Response.success();
+        return Response.success(commentId);
     }
 
     @Override
@@ -131,6 +152,7 @@ public class CommentServiceImpl implements CommentService {
 //        Long noteId =
         Integer pageNo = findChildCommentPageListReqVO.getPageNo();
         Long parentCommentId = findChildCommentPageListReqVO.getParentCommentId();
+        requireReadable(null,parentCommentId);
 
         //先从缓存中查子评论总数
         String countCommentKey = RedisKeyConstants.buildCountCommentKey(parentCommentId);
@@ -158,13 +180,13 @@ public class CommentServiceImpl implements CommentService {
         //数据库查出来半条没有，打回去
         if(Objects.isNull(count)||count == 0L)
         {
-            return PageResponse.success(null,pageNo,0L);
+            return PageResponse.success(List.of(), pageNo, 0L, pageSize);
         }
 
         List<FindChildCommentItemRspVO> childCommentRspVOS = Lists.newArrayList();
 
         //计算分页偏移量
-        long offset = (pageNo-1)*pageSize+1;
+        long offset = PageResponse.getOffset(pageNo, pageSize);
         // 子评论分页缓存使用 ZSET + STRING 实现
         // 构建子评论 ZSET Key
         String childCommentZSetKey = RedisKeyConstants.buildChildCommentListKey(parentCommentId);
@@ -218,8 +240,6 @@ public class CommentServiceImpl implements CommentService {
                     setChildCommentCountData(childCommentRspVOS, expiredChildCommentIds);
                 }
 
-
-
                 // 对于不存在的子评论，需要批量从数据库中查询，并添加到 commentRspVOS 中：从数据库中查询的不需要更新count数据
                 if(CollUtil.isNotEmpty(expiredChildCommentIds))
                 {
@@ -228,7 +248,6 @@ public class CommentServiceImpl implements CommentService {
                     //从数据库中查询出来的评论数据缺少content和用户信息，这里将信息补全和同步缓存放在一起做
                     getChildCommentDataAndSync2Redis(commentDOS, childCommentRspVOS);
                 }
-
 
 //                最后要返回结果之前，对所有的vo按时间排序(分布Id已经决定；按照时间排等同于按照id排序)
                  childCommentRspVOS = childCommentRspVOS.stream().sorted(Comparator.comparing(FindChildCommentItemRspVO::getCommentId)).collect(Collectors.toList());
@@ -239,102 +258,13 @@ public class CommentServiceImpl implements CommentService {
 
             
 
-
         }
 
         //否则：走数据库
         List<CommentDO> childCommentDOS = commentDOMapper.selectChildPageList(parentCommentId, offset, pageSize);
+        if (!childCommentDOS.isEmpty()) getChildCommentDataAndSync2Redis(childCommentDOS, childCommentRspVOS);
+        return PageResponse.success(childCommentRspVOS, pageNo, count, pageSize);
 
-        // 调用 KV 服务需要的入参
-        List<FindCommentContentReqDTO> findCommentContentReqDTOS = Lists.newArrayList();
-        // 调用用户服务的入参
-        Set<Long> userIds = Sets.newHashSet();
-        Long noteId = null;
-        for (CommentDO childCommentDO : childCommentDOS) {
-
-            noteId = childCommentDO.getNoteId();
-            Boolean isContentEmpty = childCommentDO.getIsContentEmpty();
-            if(!isContentEmpty)
-            {
-                FindCommentContentReqDTO dto = FindCommentContentReqDTO
-                        .builder()
-                        .contentId(childCommentDO.getContentUuid())
-                        .yearMonth(DateUtil.formatRelativeTime(childCommentDO.getCreateTime()))
-                        .build();
-                findCommentContentReqDTOS.add(dto);
-
-            }
-            userIds.add(childCommentDO.getUserId());
-            Long replyCommentId = childCommentDO.getReplyCommentId();
-            Long parentId = childCommentDO.getParentId();
-            if(!Objects.equals(replyCommentId,parentId))
-            {
-                //如果这两个id不等，则说明这是二级评论回复二级评论，则前端需要展示回复的哪个用户，如  “回复 犬小哈：”
-                //后续还需要查询出其回复的用户的信息
-                userIds.add(childCommentDO.getReplyUserId());
-            }
-
-        }
-        //调用KV服务，查content
-        List<FindCommentContentRspDTO> contentList
-                = keyValueRpcService.batchFindCommentContent(noteId, findCommentContentReqDTOS);
-
-        //转Map
-        Map<String, String> contentMap = contentList.stream().collect(
-                Collectors.toMap(FindCommentContentRspDTO::getContentId,FindCommentContentRspDTO::getContent));
-
-        //调用用户服务，查用户信息
-        List<FindUserByIdRespDTO> userList = userRpcService.findUserByIds(userIds.stream().toList());
-
-        //转Map
-        Map<Long, FindUserByIdRespDTO> userMap
-                = userList.stream().collect(Collectors.toMap(FindUserByIdRespDTO::getId,f->f));
-
-        for (CommentDO childCommentDO : childCommentDOS) {
-            // 构建 VO 实体类
-            Long userId = childCommentDO.getUserId();
-            FindChildCommentItemRspVO childCommentRspVO = FindChildCommentItemRspVO.builder()
-                    .userId(userId)
-                    .commentId(childCommentDO.getId())
-                    .imageUrl(childCommentDO.getImageUrl())
-                    .createTime(DateUtil.formatRelativeTime(childCommentDO.getCreateTime()))
-                    .likeTotal(childCommentDO.getLikeTotal())
-                    .build();
-
-            // 填充用户信息(包括评论发布者、回复的用户)
-            if (CollUtil.isNotEmpty(userMap)) {
-                FindUserByIdRespDTO findUserByIdRspDTO = userMap.get(userId);
-                // 评论发布者用户信息(头像、昵称)
-                if (Objects.nonNull(findUserByIdRspDTO)) {
-                    childCommentRspVO.setAvatar(findUserByIdRspDTO.getAvatar());
-                    childCommentRspVO.setNickname(findUserByIdRspDTO.getNickName());
-                }
-
-                // 评论回复的哪个
-                Long replyCommentId = childCommentDO.getReplyCommentId();
-                Long parentId = childCommentDO.getParentId();
-
-                if (Objects.nonNull(replyCommentId)
-                        && !Objects.equals(replyCommentId, parentId)) {
-                    Long replyUserId = childCommentDO.getReplyUserId();
-                    FindUserByIdRespDTO replyUser = userMap.get(replyUserId);
-                    childCommentRspVO.setReplyUserName(replyUser.getNickName());
-                    childCommentRspVO.setReplyUserId(replyUser.getId());
-                }
-            }
-
-            // 评论内容
-            if (CollUtil.isNotEmpty(contentMap)) {
-                String contentUuid = childCommentDO.getContentUuid();
-                if (StringUtils.isNotBlank(contentUuid)) {
-                    childCommentRspVO.setContent(contentMap.get(contentUuid));
-                }
-            }
-
-            childCommentRspVOS.add(childCommentRspVO);
-        }
-
-        return PageResponse.success(childCommentRspVOS,pageNo,0L);
     }
 
     /**
@@ -417,7 +347,7 @@ public class CommentServiceImpl implements CommentService {
                 Integer level = commentDO.getLevel();
                 Map<Object,Object> m = Maps.newHashMap();
                 m.put(RedisKeyConstants.FIELD_LIKE_TOTAL,commentDO.getLikeTotal());
-                if(Objects.equals(level, CommentLevelEnum.ONE))
+                if(Objects.equals(level, CommentLevelEnum.ONE.getCode()))
                 {
                     m.put(RedisKeyConstants.FIELD_CHILD_COMMENT_TOTAL,commentDO.getChildCommentTotal());
                 }
@@ -536,8 +466,10 @@ public class CommentServiceImpl implements CommentService {
                         && !Objects.equals(replyCommentId, parentId)) {
                     Long replyUserId = childCommentDO.getReplyUserId();
                     FindUserByIdRespDTO replyUser = userIdAndDTOMap.get(replyUserId);
-                    childCommentRspVO.setReplyUserName(replyUser.getNickName());
-                    childCommentRspVO.setReplyUserId(replyUser.getId());
+                    if (replyUser != null) {
+                        childCommentRspVO.setReplyUserName(replyUser.getNickName());
+                        childCommentRspVO.setReplyUserId(replyUser.getId());
+                    }
                 }
             }
 
@@ -639,32 +571,13 @@ public class CommentServiceImpl implements CommentService {
 
         Integer pageNo = findCommentPageListReqVO.getPageNo();
         Long noteId = findCommentPageListReqVO.getNoteId();
+        requireReadable(noteId,null);
         long pageSize = 10L;
-
-        //先从缓存里面查，缓存一共缓存两个东西，一个是某笔记的评论总数，一个是按热度排序的commentList,是一个Zset
-        String noteCommentTotalKey = RedisKeyConstants.buildNoteCommentTotalKey(noteId);
-        // 先从 Redis 中查询该笔记的评论总数
-        Number commentTotal = (Number) redisTemplate.opsForHash()
-                .get(noteCommentTotalKey, RedisKeyConstants.FIELD_COMMENT_TOTAL);
-        long count = Objects.isNull(commentTotal) ? 0L : commentTotal.longValue();
-
-        if(Objects.isNull(commentTotal))
-        {
-            //如果没有缓存改该笔记的评论条数，则从数据库里面查，并写redis缓存
-            Long dbCount = noteCountDOMapper.selectCommentTotalByNoteId(noteId);
-            if(Objects.isNull(dbCount)) throw new BizException(ResponseCodeEnum.COMMENT_NOT_FOUND);
-            count = dbCount;
-            threadPoolTaskExecutor.submit(()->
-            {
-                syncNoteCommentTotal2Redis(noteCommentTotalKey, dbCount);
-            });
-        }
-
-
-        //为0直接返回
-        if(count == 0)
-        {
-            return PageResponse.success(null,pageNo,pageSize);
+        // 分页统计一级评论。分析页的评论总数包含回复，两处统计范围不同。
+        long count = db.queryForObject("SELECT COUNT(*) FROM t_comment WHERE note_id=? AND level=1",
+                Long.class, noteId);
+        if (PageResponse.getOffset(pageNo, pageSize) >= count) {
+            return PageResponse.success(List.of(), pageNo, count, pageSize);
         }
 
         List<FindCommentItemRspVO> r = null;
@@ -692,7 +605,7 @@ public class CommentServiceImpl implements CommentService {
             if(hasKey && offset<500)
             {
                 //那么查的是redis中的数据
-                Set<Object> commentIds = redisTemplate.opsForZSet().reverseRangeByScore(commentListRedisKey, Double.MIN_VALUE, Double.MAX_VALUE, offset, pageSize);
+                Set<Object> commentIds = redisTemplate.opsForZSet().reverseRangeByScore(commentListRedisKey, 0, Double.MAX_VALUE, offset, pageSize);
                 if(CollUtil.isNotEmpty(commentIds))
                 {
                     // Set 转 List
@@ -706,26 +619,11 @@ public class CommentServiceImpl implements CommentService {
                             .map(commentId -> Long.valueOf(commentId.toString()))
                             .toList();
                     //查询本地缓存
-                    Map<Long,String> commentIdAndDetailJsonMap = LOCAL_CACHE.getAll(localCacheKeys,missingKeys->{
-
-                        //本地缓存中缺失的Key，返回空字符串
-                        Map<Long, String> missingData = Maps.newHashMap();
-                        missingKeys.forEach(key->{
-                            localCacheExpiredCommentIds.add(key);
-                            missingData.put(key, Strings.EMPTY);
-                        });
-
-                        return missingData;
-                    });
-
-                    //如果localCacheExpiredCommentIds大小与commentIdList大小不等，则说明本地缓存中有数据
-                    if(CollUtil.size(commentIdAndDetailJsonMap) != commentIdList.size())
-                    {
-                        for (String json : commentIdAndDetailJsonMap.values()) {
-                            if(StringUtils.isBlank(json)) continue;
-                            FindCommentItemRspVO commentRspVO = JsonUtil.parseObjects(json, FindCommentItemRspVO.class);
-                            r.add(commentRspVO);
-                        }
+                    Map<Long, String> cached = LOCAL_CACHE.getAllPresent(localCacheKeys);
+                    for (Long key : localCacheKeys) {
+                        String json = cached.get(key);
+                        if (StringUtils.isBlank(json)) localCacheExpiredCommentIds.add(key);
+                        else r.add(JsonUtil.parseObjects(json, FindCommentItemRspVO.class));
                     }
 
                     //如果localCacheExpiredCommentIds大小等于0，则说明评论详情数据都在本地缓存中
@@ -763,7 +661,7 @@ public class CommentServiceImpl implements CommentService {
                         }else
                         {
                             //否则等待后面查库
-                            expiredCommentIds.add(Long.valueOf(commentIdList.get(i).toString()));
+                            expiredCommentIds.add(localCacheExpiredCommentIds.get(i));
                         }
                     }
                     //对于从缓存中反序列出来的json,因为其count数据无法更新，所以需要在查库（库里的count时效性好）之前，同步一次计数服务写的redis缓存
@@ -776,14 +674,13 @@ public class CommentServiceImpl implements CommentService {
                         List<CommentDO> commentDOS = commentDOMapper.selectByCommentIds(expiredCommentIds);
                         getCommentDataAndSync2Redis(commentDOS, noteId, r);
                     }
-                    r = r.stream().sorted(Comparator.comparing(FindCommentItemRspVO::getHeat).reversed()).collect(Collectors.toList());
+                    r = r.stream().sorted(Comparator.comparing(FindCommentItemRspVO::getHeat, Comparator.nullsLast(Comparator.reverseOrder()))).collect(Collectors.toList());
 
                     syncCommentDetail2LocalCache(r);
 
-                    return PageResponse.success(r,pageNo,pageSize);
+                    return PageResponse.success(r, pageNo, count, pageSize);
 
                 }
-
 
             }
             List<CommentDO> firstLevelCommentDOS = commentDOMapper.selectPageList(noteId, offset, pageSize);
@@ -791,7 +688,7 @@ public class CommentServiceImpl implements CommentService {
             getCommentDataAndSync2Redis(firstLevelCommentDOS,noteId,r);
         }
         syncCommentDetail2LocalCache(r);
-        return PageResponse.success(r,pageNo,pageSize);
+        return PageResponse.success(r, pageNo, count, pageSize);
 
     }
 
@@ -861,7 +758,7 @@ public class CommentServiceImpl implements CommentService {
 //                Integer level = commentDO.getLevel();
 //                Map<Object,Object> m = Maps.newHashMap();
 //                m.put(RedisKeyConstants.FIELD_LIKE_TOTAL,commentDO.getLikeTotal());
-//                if(Objects.equals(level, CommentLevelEnum.ONE))
+//                if(Objects.equals(level, CommentLevelEnum.ONE.getCode()))
 //                {
 //                    m.put(RedisKeyConstants.FIELD_CHILD_COMMENT_TOTAL,commentDO.getChildCommentTotal());
 //                }
@@ -882,8 +779,6 @@ public class CommentServiceImpl implements CommentService {
 //                }
 //            });
 //        });
-
-
 
         //与此同时，遍历返参数组，补充count数据
         for (FindCommentItemRspVO commentItemRspVO : r) {
@@ -913,7 +808,7 @@ public class CommentServiceImpl implements CommentService {
                     Long firstCommentId = firstCommentVO.getCommentId();
                     Map<Object, Object> firstCommentHash = commentIdAndCountMap.get(firstCommentId);
                     if (CollUtil.isNotEmpty(firstCommentHash)) {
-                        Long firstCommentLikeTotal = Long.valueOf(firstCommentHash.get(RedisKeyConstants.FIELD_LIKE_TOTAL).toString());
+                        Long firstCommentLikeTotal = Long.valueOf(firstCommentHash.getOrDefault(RedisKeyConstants.FIELD_LIKE_TOTAL, 0).toString());
                         firstCommentVO.setLikeTotal(firstCommentLikeTotal);
                     }
                 }
@@ -940,11 +835,11 @@ public class CommentServiceImpl implements CommentService {
 
     private void getCommentDataAndSync2Redis(List<CommentDO> firstLevelCommentDOS, Long noteId, List<FindCommentItemRspVO> r) {
         //过滤出有二级评论的
-        List<Long> firstReplyCommentIds = firstLevelCommentDOS.stream().map(CommentDO::getFirstReplyCommentId).filter(fid -> fid != 0).toList();
+        if (firstLevelCommentDOS.isEmpty()) return;
+        List<Long> firstReplyCommentIds = firstLevelCommentDOS.stream().map(CommentDO::getFirstReplyCommentId).filter(fid -> fid != null && fid != 0).toList();
 
-        Map<Long,CommentDO> secondLevelCommentDOSMap = null;
+        Map<Long,CommentDO> secondLevelCommentDOSMap = Collections.emptyMap();
         List<CommentDO> secondLevelCommentDOS = null;
-
 
         if(CollUtil.isNotEmpty(firstReplyCommentIds))
         {
@@ -977,7 +872,6 @@ public class CommentServiceImpl implements CommentService {
             userIds.add(commentDO.getUserId());
 
         });
-
 
         //uuid-content Map
         List<FindCommentContentRspDTO> commentContentRspDTOS = keyValueRpcService.batchFindCommentContent(noteId, findCommentContentReqDTOS);
@@ -1022,9 +916,9 @@ public class CommentServiceImpl implements CommentService {
                         .build();
 
                 setUserInfo(secondLevelCommentRspVO,userIdAndDTOMap,secondLevelCommentDO.getUserId());
-                setCommentContent(commentUuidAndContentMap, secondLevelCommentDO, oneLevelCommentRspVO);
+                setCommentContent(commentUuidAndContentMap, secondLevelCommentDO, secondLevelCommentRspVO);
+                oneLevelCommentRspVO.setFirstReplyComment(secondLevelCommentRspVO);
             }
-
 
             //最后，将拼接好的返参加入list 最后返回
 
@@ -1045,7 +939,7 @@ public class CommentServiceImpl implements CommentService {
                         String jsonStr = JsonUtil.toJsonString(entry.getValue());
 
                         // 随机生成过期时间 (5小时以内)
-                        int randomExpire = RandomUtil.randomInt(5 * 60 * 60);
+                        int randomExpire = RandomUtil.randomInt(1, 5 * 60 * 60);
 
                         // 批量写入并设置过期时间
                         connection.setEx(
@@ -1056,7 +950,6 @@ public class CommentServiceImpl implements CommentService {
                     }
                     return null;
                 });
-
 
         });
 
@@ -1079,30 +972,12 @@ public class CommentServiceImpl implements CommentService {
                 }
 
                 // 设置随机过期时间，单位：秒
-                int randomExpiryTime = RandomUtil.randomInt(5 * 60 * 60); // 5小时以内
+                int randomExpiryTime = RandomUtil.randomInt(1, 5 * 60 * 60); // 5小时以内
                 redisTemplate.expire(key, randomExpiryTime, TimeUnit.SECONDS);
                 return null;
             });
 
         }
-    }
-
-    private void syncNoteCommentTotal2Redis(String noteCommentTotalKey, Long dbCount) {
-
-        if(Objects.isNull(dbCount))
-        {
-            return;
-        }
-        redisTemplate.executePipelined(new SessionCallback<>() {
-            @Override
-            public Object execute(RedisOperations operations) throws DataAccessException {
-
-                operations.opsForHash().put(noteCommentTotalKey,RedisKeyConstants.FIELD_COMMENT_TOTAL,dbCount);
-                long expireTime = 60*60 + RandomUtil.randomInt(4*60*60);
-                operations.expire(noteCommentTotalKey, expireTime, TimeUnit.SECONDS);
-                return null;
-            }
-        });
     }
 
     private void setCommentContent(Map<String, String> commentUuidAndContentMap, CommentDO commentDO, FindCommentItemRspVO oneLevelCommentRspVO) {
@@ -1126,17 +1001,18 @@ public class CommentServiceImpl implements CommentService {
         Long commentId = likeCommentReqVO.getCommentId();
 
         // 1. 校验被点赞的评论是否存在
+        requireReadable(null, commentId);
         checkCommentIsExist(commentId);
         // 2. 判断目标评论，是否已经被点赞
         //布隆过滤器以user为单位，点赞过一篇笔记就加入布隆过滤器
 
         Long userId = LoginUserContextHolder.getUserId();
         // 布隆过滤器 Key
-        String bloomUserCommentLikeListKey = RedisKeyConstants.buildBloomCommentLikesKey(userId);
+        String bloomUserCommentLikeListKey = RedisMembership.key(RedisKeyConstants.buildBloomCommentLikesKey(userId));
 
         DefaultRedisScript<Long> script = new DefaultRedisScript<>();
         // Lua 脚本路径
-        script.setScriptSource(new ResourceScriptSource(new ClassPathResource("/lua/bloom_comment_like_check.lua")));
+        script.setScriptText(RedisMembership.script("bloom_comment_like_check.lua"));
         // 返回值类型
         script.setResultType(Long.class);
         // 执行 Lua 脚本，拿到返回结果
@@ -1171,7 +1047,7 @@ public class CommentServiceImpl implements CommentService {
 
                 // 添加当前点赞评论 ID 到布隆过滤器中
                 // Lua 脚本路径
-                script.setScriptSource(new ResourceScriptSource(new ClassPathResource("/lua/bloom_add_comment_like_and_expire.lua")));
+                script.setScriptText(RedisMembership.script("bloom_batch_add_comment_like_and_expire.lua"));
                 // 返回值类型
                 script.setResultType(Long.class);
                 redisTemplate.execute(script, Collections.singletonList(bloomUserCommentLikeListKey), commentId, expireSeconds);
@@ -1237,7 +1113,7 @@ public class CommentServiceImpl implements CommentService {
             if (CollUtil.isNotEmpty(commentLikeDOS)) {
                 DefaultRedisScript<Long> script = new DefaultRedisScript<>();
                 // Lua 脚本路径
-                script.setScriptSource(new ResourceScriptSource(new ClassPathResource("/lua/bloom_batch_add_comment_like_and_expire.lua")));
+                script.setScriptText(RedisMembership.script("bloom_batch_add_comment_like_and_expire.lua"));
                 // 返回值类型
                 script.setResultType(Long.class);
 
@@ -1252,7 +1128,6 @@ public class CommentServiceImpl implements CommentService {
             log.error("## 异步初始化【评论点赞】布隆过滤器异常: ", e);
         }
     }
-
 
     private void checkCommentIsExist(Long commentId) {
 
@@ -1278,7 +1153,6 @@ public class CommentServiceImpl implements CommentService {
 
     }
 
-
     /**
      * 取消评论点赞
      *
@@ -1291,6 +1165,7 @@ public class CommentServiceImpl implements CommentService {
         Long commentId = unLikeCommentReqVO.getCommentId();
 
         // 1. 校验评论是否存在
+        requireReadable(null, commentId);
         checkCommentIsExist(commentId);
 
         //2. 校验评论是否被点赞过
@@ -1298,10 +1173,10 @@ public class CommentServiceImpl implements CommentService {
         // 当前登录用户ID
         Long userId = LoginUserContextHolder.getUserId();
         // 布隆过滤器 Key
-        String bloomUserCommentLikeListKey = RedisKeyConstants.buildBloomCommentLikesKey(userId);
+        String bloomUserCommentLikeListKey = RedisMembership.key(RedisKeyConstants.buildBloomCommentLikesKey(userId));
         DefaultRedisScript<Long> script = new DefaultRedisScript<>();
         // Lua 脚本路径
-        script.setScriptSource(new ResourceScriptSource(new ClassPathResource("/lua/bloom_comment_unlike_check.lua")));
+        script.setScriptText(RedisMembership.script("bloom_comment_unlike_check.lua"));
         // 返回值类型
         script.setResultType(Long.class);
 
