@@ -1,0 +1,4 @@
+ZADD user:note:likes:102 1796083200000 201
+EXPIRE user:note:likes:102 86400
+ZADD user:note:likes:103 1796086800000 201
+EXPIRE user:note:likes:103 86400

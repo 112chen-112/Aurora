@@ -1,0 +1,24 @@
+{
+  "mappings": {
+    "properties": {
+      "id": {
+        "type": "long"
+      },
+      "nickname": {
+        "type": "text"
+      },
+      "avatar": {
+        "type": "keyword"
+      },
+      "xiaohashu_id": {
+        "type": "keyword"
+      },
+      "note_total": {
+        "type": "long"
+      },
+      "fans_total": {
+        "type": "long"
+      }
+    }
+  }
+}

@@ -1,0 +1,30 @@
+package com.quanxiaoha.xiaohashu.auth.enums;
+
+import com.quanxiaoha.framework.common.exception.BaseExceptionInterface;
+import lombok.AllArgsConstructor;
+import lombok.Getter;
+
+
+@Getter
+@AllArgsConstructor
+public enum ResponseCodeEnum implements BaseExceptionInterface {
+
+
+    //----通用异常状态码----
+    SYSTEM_ERROR("AUTH-10000","出错了，勇者正在打败魔王"),
+    PARAM_NOT_VALID("AUTH-10001","参数错误"),
+
+    //----业务异常状态码----
+    VERIFICATION_CODE_SEND_FREQUENTLY("AUTH-10002","验证码请求频繁，请三分钟后再试"),
+    VERIFICATION_CODE_ERROR("AUTH-10003","验证码错误！"),
+
+    LOGIN_TYPE_ERROR("AUTH-20002","登录类型错误"),
+    USER_NOT_FOUND("AUTH-20003","用户被外星人抓走了，不存在"),
+    PHONE_OR_PASSWORD_ERROR("AUTH-20004", "手机号或密码错误"),
+    LOGIN_FAIL("AUTH-20005", "登录失败"),
+
+    ;
+    private final String errorCode;
+    private final String errorMessage;
+
+}

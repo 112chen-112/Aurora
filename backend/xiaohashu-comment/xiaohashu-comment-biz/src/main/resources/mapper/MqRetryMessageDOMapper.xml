@@ -1,0 +1,69 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.quanxiaoha.xiaohashu.comment.biz.domain.mapper.MqRetryMessageDOMapper">
+
+    <resultMap id="BaseResultMap" type="com.quanxiaoha.xiaohashu.comment.biz.domain.dataobject.MqRetryMessageDO">
+        <id column="id" jdbcType="BIGINT" property="id"/>
+        <result column="biz_type" jdbcType="VARCHAR" property="bizType"/>
+        <result column="topic" jdbcType="VARCHAR" property="topic"/>
+        <result column="message_key" jdbcType="VARCHAR" property="messageKey"/>
+        <result column="payload" jdbcType="LONGVARCHAR" property="payload"/>
+        <result column="status" jdbcType="TINYINT" property="status"/>
+        <result column="retry_count" jdbcType="INTEGER" property="retryCount"/>
+        <result column="next_retry_time" jdbcType="TIMESTAMP" property="nextRetryTime"/>
+        <result column="last_error" jdbcType="VARCHAR" property="lastError"/>
+        <result column="create_time" jdbcType="TIMESTAMP" property="createTime"/>
+        <result column="update_time" jdbcType="TIMESTAMP" property="updateTime"/>
+    </resultMap>
+
+    <insert id="insertIgnore" parameterType="com.quanxiaoha.xiaohashu.comment.biz.domain.dataobject.MqRetryMessageDO"
+            useGeneratedKeys="true" keyProperty="id">
+        insert ignore into t_mq_retry_message
+        (biz_type, topic, message_key, payload, status, retry_count, next_retry_time, last_error, create_time, update_time)
+        values
+        (#{bizType}, #{topic}, #{messageKey}, #{payload}, #{status}, #{retryCount}, #{nextRetryTime}, #{lastError}, #{createTime}, #{updateTime})
+    </insert>
+
+    <select id="selectPendingMessages" resultMap="BaseResultMap">
+        select id, biz_type, topic, message_key, payload, status, retry_count, next_retry_time, last_error, create_time, update_time
+        from t_mq_retry_message
+        where status = 0
+          and next_retry_time &lt;= #{now}
+        order by id asc
+        limit #{limit}
+    </select>
+
+    <update id="markSending">
+        update t_mq_retry_message
+        set status = #{targetStatus},
+            update_time = #{updateTime}
+        where id = #{id}
+          and status = #{expectStatus}
+    </update>
+
+    <update id="markSuccess">
+        update t_mq_retry_message
+        set status = #{status},
+            update_time = #{updateTime}
+        where id = #{id}
+    </update>
+
+    <update id="markRetry">
+        update t_mq_retry_message
+        set status = #{status},
+            retry_count = #{retryCount},
+            next_retry_time = #{nextRetryTime},
+            last_error = #{lastError},
+            update_time = #{updateTime}
+        where id = #{id}
+    </update>
+
+    <update id="markDead">
+        update t_mq_retry_message
+        set status = #{status},
+            retry_count = #{retryCount},
+            last_error = #{lastError},
+            update_time = #{updateTime}
+        where id = #{id}
+    </update>
+</mapper>
