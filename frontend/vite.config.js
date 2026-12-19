@@ -9,7 +9,7 @@ import tailwindcss from '@tailwindcss/vite'
 export default defineConfig({
   plugins: [
     vue(),
-    vueDevTools(),
+    process.env.AURORA_DEVTOOLS === 'true' && vueDevTools(),
     tailwindcss(),
   ],
   resolve: {

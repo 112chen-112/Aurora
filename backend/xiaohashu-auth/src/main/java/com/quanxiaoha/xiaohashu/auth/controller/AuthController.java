@@ -24,7 +24,7 @@ public class AuthController {
 
     @ApiOperationLog(description = "用户登录")
     @PostMapping("/login")
-    public Response<String> loginAndRegister(@RequestBody UserLoginReqVO userLoginReqVO)
+    public Response<String> loginAndRegister(@RequestBody @Validated UserLoginReqVO userLoginReqVO)
     {
         return userService.LoginAndRegister(userLoginReqVO);
     }

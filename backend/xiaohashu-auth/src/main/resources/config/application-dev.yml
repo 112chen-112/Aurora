@@ -22,3 +22,7 @@ logging:
 aliyun: # 接入阿里云（发送短信使用）
   accessKeyId: "${SMS_ACCESS_KEY_ID:}"
   accessKeySecret: "${SMS_ACCESS_KEY_SECRET:}"
+
+# 本地邮件告警实现只记录日志，实际环境可由 Nacos 覆盖。
+alarm:
+  type: mail

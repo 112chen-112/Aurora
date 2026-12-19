@@ -43,4 +43,4 @@ npm run dev
 | 删除评论 | `/comment/comment/delete` | 传 `commentId`，仅评论作者可操作。确认后连同该条评论下的回复一起删除 |
 | 互动分析 | `/note/analytics/overview` | 登录后进入 `/overview`，查看公开笔记排行、话题和统计差异 |
 
-开发代理只在 `npm run dev` 下生效。真实联调需要[课程数据库和后端服务](../docs/课程版结构与验证.md)。浏览器回归使用本地模拟接口，运行方式见同一文档。
+开发代理只在 `npm run dev` 下生效。真实联调需要[课程数据库和后端服务](../docs/课程版结构与验证.md)。`tests/frontend_check.cjs` 使用模拟接口，`tests/live_browser.cjs` 操作真实页面。启动时设置 `AURORA_DEVTOOLS=true` 可打开 Vue 调试浮窗。详见[真实联调与验收](../docs/真实联调与验收.md)。

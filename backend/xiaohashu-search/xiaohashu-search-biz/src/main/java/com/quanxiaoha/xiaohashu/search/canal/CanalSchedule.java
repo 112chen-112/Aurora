@@ -26,7 +26,6 @@ import java.io.IOException;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
-import java.util.concurrent.TimeUnit;
 
 @Component
 @Slf4j
@@ -53,28 +52,15 @@ public class CanalSchedule implements Runnable{
         try{
             Message message = canalConnector.getWithoutAck(canalProperties.getBatchSize());
             batchId = message.getId();
-            long size = message.getId();
-            if(batchId == -1||size == 0)
-            {
-                try {
-                    TimeUnit.SECONDS.sleep(1);
-//                    log.info("Canal空批次！");
-                } catch (InterruptedException e) {
-
-                }
-
-            }else {
-                //在这里处理一个批次的数据
-                processEntry(message.getEntries());
-            }
-
+            if (batchId == -1) return;
+            if (!message.getEntries().isEmpty()) processEntry(message.getEntries());
             canalConnector.ack(batchId);
 
         }catch (Exception e)
         {
             log.error("消费 Canal 批次数据异常", e);
             // 如果出现异常，需要进行数据回滚，以便重新消费这批次的数据
-            canalConnector.rollback(batchId);
+            if (batchId != -1) canalConnector.rollback(batchId);
         }
 
     }
@@ -91,11 +77,12 @@ public class CanalSchedule implements Runnable{
 
                 CanalEntry.RowChange rc = CanalEntry.RowChange.parseFrom(e.getStoreValue());
                 for (CanalEntry.RowData rowData : rc.getRowDatasList()) {
-                    List<CanalEntry.Column> columns = rowData.getAfterColumnsList();
+                    List<CanalEntry.Column> columns = eventType == CanalEntry.EventType.DELETE
+                            ? rowData.getBeforeColumnsList() : rowData.getAfterColumnsList();
                     Map<String,Object> columnMap = parseColumn2Map(columns);
                     //在此处理数据
                     processEvent(columnMap,table,eventType);
-                    log.info("EventType: {}, Database: {}, Table: {}, Columns: {}", eventType, database, table, columnMap);
+                    log.debug("Canal {} {}.{} id={}", eventType, database, table, columnMap.get("id"));
                 }
             }
         }
@@ -114,6 +101,7 @@ public class CanalSchedule implements Runnable{
         Long noteId = Long.valueOf(columnMap.get("id").toString());
 
         switch (eventType) {
+            case DELETE -> deleteDocument(String.valueOf(noteId));
             case INSERT -> syncNoteIndex(noteId);
             case UPDATE -> {
                 //todo 记录更新事件
@@ -151,10 +139,11 @@ public class CanalSchedule implements Runnable{
 
         Long userId =  Long.valueOf(columnMap.get("id").toString());
         switch (eventType) {
+            case DELETE -> deleteUserDocument(String.valueOf(userId));
             case INSERT -> syncUserIndex(userId);
             case UPDATE -> {
                 //普通修改的话进行用户索引全字段更新，不过要是改了昵称要将笔记索引中的昵称一并更新
-                Integer status = Integer.parseInt(columnMap.get("id").toString());
+                Integer status = Integer.parseInt(columnMap.get("status").toString());
                 Integer isDeleted = Integer.parseInt(columnMap.get("is_deleted").toString());
                 if(Objects.equals(status, StatusEnum.ENABLED.getCode())&&Objects.equals(isDeleted,0))
                 {
@@ -199,8 +188,10 @@ public class CanalSchedule implements Runnable{
             bulkRequest.add(indexRequest);
         }
 
-        restHighLevelClient.bulk(bulkRequest,RequestOptions.DEFAULT);
-        //todo 失败处理机制？
+        if (bulkRequest.numberOfActions() > 0) {
+            var result = restHighLevelClient.bulk(bulkRequest, RequestOptions.DEFAULT);
+            if (result.hasFailures()) throw new IOException(result.buildFailureMessage());
+        }
     }
 
     private void syncUserIndex(Long userId) throws IOException {

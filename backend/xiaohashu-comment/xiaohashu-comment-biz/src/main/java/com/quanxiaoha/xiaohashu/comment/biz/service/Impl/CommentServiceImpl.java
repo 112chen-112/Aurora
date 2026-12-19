@@ -1,5 +1,6 @@
 package com.quanxiaoha.xiaohashu.comment.biz.service.Impl;
 
+import com.quanxiaoha.framework.common.util.RedisMembership;
 import cn.hutool.core.collection.CollUtil;
 import cn.hutool.core.util.RandomUtil;
 import com.alibaba.nacos.shaded.com.google.common.base.Preconditions;
@@ -42,14 +43,12 @@ import org.apache.rocketmq.client.producer.SendCallback;
 import org.apache.rocketmq.client.producer.SendResult;
 import org.apache.rocketmq.spring.core.RocketMQTemplate;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.core.io.ClassPathResource;
 import org.springframework.dao.DataAccessException;
 import org.springframework.data.redis.core.*;
 import org.springframework.data.redis.core.script.DefaultRedisScript;
 import org.springframework.messaging.Message;
 import org.springframework.messaging.support.MessageBuilder;
 import org.springframework.scheduling.concurrent.ThreadPoolTaskExecutor;
-import org.springframework.scripting.support.ResourceScriptSource;
 import org.springframework.stereotype.Service;
 
 import java.time.LocalDateTime;
@@ -809,7 +808,7 @@ public class CommentServiceImpl implements CommentService {
                     Long firstCommentId = firstCommentVO.getCommentId();
                     Map<Object, Object> firstCommentHash = commentIdAndCountMap.get(firstCommentId);
                     if (CollUtil.isNotEmpty(firstCommentHash)) {
-                        Long firstCommentLikeTotal = Long.valueOf(firstCommentHash.get(RedisKeyConstants.FIELD_LIKE_TOTAL).toString());
+                        Long firstCommentLikeTotal = Long.valueOf(firstCommentHash.getOrDefault(RedisKeyConstants.FIELD_LIKE_TOTAL, 0).toString());
                         firstCommentVO.setLikeTotal(firstCommentLikeTotal);
                     }
                 }
@@ -1009,11 +1008,11 @@ public class CommentServiceImpl implements CommentService {
 
         Long userId = LoginUserContextHolder.getUserId();
         // 布隆过滤器 Key
-        String bloomUserCommentLikeListKey = RedisKeyConstants.buildBloomCommentLikesKey(userId);
+        String bloomUserCommentLikeListKey = RedisMembership.key(RedisKeyConstants.buildBloomCommentLikesKey(userId));
 
         DefaultRedisScript<Long> script = new DefaultRedisScript<>();
         // Lua 脚本路径
-        script.setScriptSource(new ResourceScriptSource(new ClassPathResource("/lua/bloom_comment_like_check.lua")));
+        script.setScriptText(RedisMembership.script("bloom_comment_like_check.lua"));
         // 返回值类型
         script.setResultType(Long.class);
         // 执行 Lua 脚本，拿到返回结果
@@ -1048,7 +1047,7 @@ public class CommentServiceImpl implements CommentService {
 
                 // 添加当前点赞评论 ID 到布隆过滤器中
                 // Lua 脚本路径
-                script.setScriptSource(new ResourceScriptSource(new ClassPathResource("/lua/bloom_add_comment_like_and_expire.lua")));
+                script.setScriptText(RedisMembership.script("bloom_batch_add_comment_like_and_expire.lua"));
                 // 返回值类型
                 script.setResultType(Long.class);
                 redisTemplate.execute(script, Collections.singletonList(bloomUserCommentLikeListKey), commentId, expireSeconds);
@@ -1114,7 +1113,7 @@ public class CommentServiceImpl implements CommentService {
             if (CollUtil.isNotEmpty(commentLikeDOS)) {
                 DefaultRedisScript<Long> script = new DefaultRedisScript<>();
                 // Lua 脚本路径
-                script.setScriptSource(new ResourceScriptSource(new ClassPathResource("/lua/bloom_batch_add_comment_like_and_expire.lua")));
+                script.setScriptText(RedisMembership.script("bloom_batch_add_comment_like_and_expire.lua"));
                 // 返回值类型
                 script.setResultType(Long.class);
 
@@ -1174,10 +1173,10 @@ public class CommentServiceImpl implements CommentService {
         // 当前登录用户ID
         Long userId = LoginUserContextHolder.getUserId();
         // 布隆过滤器 Key
-        String bloomUserCommentLikeListKey = RedisKeyConstants.buildBloomCommentLikesKey(userId);
+        String bloomUserCommentLikeListKey = RedisMembership.key(RedisKeyConstants.buildBloomCommentLikesKey(userId));
         DefaultRedisScript<Long> script = new DefaultRedisScript<>();
         // Lua 脚本路径
-        script.setScriptSource(new ResourceScriptSource(new ClassPathResource("/lua/bloom_comment_unlike_check.lua")));
+        script.setScriptText(RedisMembership.script("bloom_comment_unlike_check.lua"));
         // 返回值类型
         script.setResultType(Long.class);
 

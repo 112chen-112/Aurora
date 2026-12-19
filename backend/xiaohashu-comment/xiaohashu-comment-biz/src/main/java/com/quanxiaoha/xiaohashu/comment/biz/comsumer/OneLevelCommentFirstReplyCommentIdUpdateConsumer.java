@@ -6,6 +6,7 @@ import com.google.common.collect.Lists;
 import com.quanxiaoha.framework.common.util.JsonUtil;
 import com.quanxiaoha.xiaohashu.comment.biz.constants.MQConstants;
 import com.quanxiaoha.xiaohashu.comment.biz.constants.RedisKeyConstants;
+import com.quanxiaoha.xiaohashu.comment.biz.service.Impl.CommentServiceImpl;
 import com.quanxiaoha.xiaohashu.comment.biz.domain.dataobject.CommentDO;
 import com.quanxiaoha.xiaohashu.comment.biz.domain.mapper.CommentDOMapper;
 import com.quanxiaoha.xiaohashu.comment.biz.enums.CommentLevelEnum;
@@ -118,8 +119,11 @@ public class OneLevelCommentFirstReplyCommentIdUpdateConsumer implements RocketM
         //落库
         needUpdateCommentDOs.forEach(commentDO -> {
             Long id = commentDO.getId();
-            Long childId = commentDOMapper.selectEarliestByParentId(id).getId();
-            commentDOMapper.updateFirstReplyCommentIdByPrimaryKey(childId,id);
+            CommentDO earliest = commentDOMapper.selectEarliestByParentId(id);
+            if (earliest == null) return; // 消息处理前，回复可能已被删除
+            commentDOMapper.updateFirstReplyCommentIdByPrimaryKey(earliest.getId(), id);
+            redisTemplate.delete(RedisKeyConstants.buildCommentDetailKey(id));
+            CommentServiceImpl.evictLocalComments(List.of(id));
             threadPoolTaskExecutor.submit(() -> sync2Redis(Lists.newArrayList(id)));
         });
 

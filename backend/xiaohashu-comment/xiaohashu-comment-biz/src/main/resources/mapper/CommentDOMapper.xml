@@ -246,7 +246,7 @@
     update t_comment
     set heat = case id
     <foreach collection="commentHeatBOS" item="b">
-        when #{b.Id} then #{b.heat}
+        when #{b.id} then #{b.heat}
     </foreach>
     else heat end
     where id in
@@ -263,7 +263,7 @@
 
   <select id="selectEarliestByParentId" resultMap="BaseResultMap" parameterType="map">
     select id from t_comment
-    where parent_id = #{parentId} and level = 2 order by create_time asc limit 1
+    where parent_id = #{parentId} and level = 2 order by create_time asc, id asc limit 1
   </select>
 
   <select id="selectPageList" resultMap="BaseResultMap" parameterType="map">

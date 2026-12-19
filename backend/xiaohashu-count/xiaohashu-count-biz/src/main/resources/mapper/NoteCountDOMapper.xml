@@ -101,10 +101,9 @@
     on duplicate key update collect_total = collect_total + #{count}
   </insert>
 
-  <insert id="insertOrUpdateCommentTotalByNoteId" parameterType="map">
+  <insert id="refreshCommentTotal">
     INSERT INTO t_note_count (note_id, comment_total)
-    VALUES (#{noteId}, #{count})
-    ON DUPLICATE KEY UPDATE comment_total = comment_total + (#{count});
+    VALUES (#{noteId}, (SELECT COUNT(*) FROM t_comment WHERE note_id = #{noteId}))
+    ON DUPLICATE KEY UPDATE comment_total = VALUES(comment_total)
   </insert>
-
 </mapper>

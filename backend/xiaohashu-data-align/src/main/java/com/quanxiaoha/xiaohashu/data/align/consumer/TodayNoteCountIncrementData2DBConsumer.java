@@ -1,4 +1,5 @@
 package com.quanxiaoha.xiaohashu.data.align.consumer;
+import com.quanxiaoha.framework.common.util.RedisMembership;
 import com.quanxiaoha.framework.common.util.JsonUtil;
 import com.quanxiaoha.xiaohashu.data.align.constants.MQConstants;
 import com.quanxiaoha.xiaohashu.data.align.constants.RedisKeyConstants;
@@ -10,12 +11,10 @@ import lombok.extern.slf4j.Slf4j;
 import org.apache.rocketmq.spring.annotation.RocketMQMessageListener;
 import org.apache.rocketmq.spring.core.RocketMQListener;
 import org.springframework.beans.factory.annotation.Value;
-import org.springframework.core.io.ClassPathResource;
 import org.springframework.data.redis.core.RedisTemplate;
 import org.springframework.data.redis.core.script.DefaultRedisScript;
 
 import org.springframework.data.redis.core.script.RedisScript;
-import org.springframework.scripting.support.ResourceScriptSource;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.support.TransactionTemplate;
 
@@ -50,13 +49,13 @@ public class TodayNoteCountIncrementData2DBConsumer implements RocketMQListener<
         Long creatorId = dto.getNoteCreatorId();
         Long noteId = dto.getNoteId();
         DefaultRedisScript<Long> script = new DefaultRedisScript<>();
-        script.setScriptSource(new ResourceScriptSource(new ClassPathResource("lua/bloom_today_note_collect_check.lua")));
+        script.setScriptText(RedisMembership.script("bloom_today_note_collect_check.lua"));
         script.setResultType(Long.class);
 
         String date = LocalDate.now().format(DateTimeFormatter.ofPattern("yyyyMMdd"));
-        String userBloomKey = RedisKeyConstants.buildBloomUserNoteCollectUserIdListKey(date);
-        String noteBloomKey = RedisKeyConstants.buildBloomUserNoteCollectNoteIdListKey(date);
-        RedisScript<Long> addBloomScript = RedisScript.of("return redis.call('BF.ADD',KEYS[1],ARGV[1])",Long.class);
+        String userBloomKey = RedisMembership.key(RedisKeyConstants.buildBloomUserNoteCollectUserIdListKey(date));
+        String noteBloomKey = RedisMembership.key(RedisKeyConstants.buildBloomUserNoteCollectNoteIdListKey(date));
+        RedisScript<Long> addBloomScript = RedisScript.of(RedisMembership.script("bloom_add.lua"),Long.class);
 
         String userHashKey = TableConstants.buildTableNameSuffix(date,creatorId%tableShards);
         String noteHashKey = TableConstants.buildTableNameSuffix(date,noteId%tableShards);

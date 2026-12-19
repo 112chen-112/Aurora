@@ -2,7 +2,7 @@
   <div class="p-[16px]" @scroll="handleScroll" ref="commentListRef">
     <!-- 只在有评论时显示评论数量 -->
     <div v-if="comments && comments.length > 0" class="text-[14px] ml-[8px] mb-[12px] text-gray-500">
-      共 {{ total }} 条评论
+      共 {{ total }} 条主评论
     </div>
     
     <!-- 评论列表 -->

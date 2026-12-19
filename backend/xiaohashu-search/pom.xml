@@ -20,17 +20,4 @@
     <artifactId>xiaohashu-search</artifactId>
     <name>${project.artifactId}</name>
     <description>搜索服务</description>
-
-
-
-    <build>
-        <plugins>
-            <plugin>
-                <groupId>org.springframework.boot</groupId>
-                <artifactId>spring-boot-maven-plugin</artifactId>
-            </plugin>
-        </plugins>
-    </build>
-
 </project>
-

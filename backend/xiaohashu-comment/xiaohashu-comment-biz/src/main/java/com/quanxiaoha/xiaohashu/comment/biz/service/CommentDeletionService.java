@@ -84,7 +84,7 @@ public class CommentDeletionService {
             long first = remaining.isEmpty() ? 0 : remaining.get(0).id();
             db.update("""
                     UPDATE t_comment SET child_comment_total=?,first_reply_comment_id=?,
-                    reply_total=? WHERE id=? AND note_id=?
+                    reply_total=?,heat=ROUND(like_total * 0.7 + child_comment_total * 0.3, 2) WHERE id=? AND note_id=?
                     """, remaining.size(), first, remaining.stream().filter(e -> e.replyTo() == rootId).count(),
                     rootId, noteId);
         }

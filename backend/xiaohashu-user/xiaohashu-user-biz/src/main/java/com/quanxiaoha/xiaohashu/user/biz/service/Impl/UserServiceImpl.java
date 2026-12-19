@@ -319,7 +319,8 @@ public class UserServiceImpl implements UserService {
     @Override
     public Response<List<FindUserByIdRespDTO>> findUserByIds(FindUserByIdsReqDTO findUserByIdsReqDTO) {
 
-        List<Long> userIds = findUserByIdsReqDTO.getIds();
+        List<Long> userIds = findUserByIdsReqDTO.getIds().stream().distinct().toList();
+        if (userIds.isEmpty()) return Response.success(List.of());
 
         List<String> keys = userIds.stream().map(RedisKeyConstants::buildUserInfoKey).toList();
 
@@ -332,9 +333,11 @@ public class UserServiceImpl implements UserService {
         List<FindUserByIdRespDTO> ans = Lists.newArrayList();
         if(CollUtil.isNotEmpty(redisValues))
         {
-            ans = redisValues.stream().map(
-                    value->JsonUtil.parseObjects(String.valueOf(value),FindUserByIdRespDTO.class))
-                    .toList();
+            // 部分命中时还需加入从 MySQL 补查的用户，不能使用只读的 Stream.toList()。
+            ans = redisValues.stream()
+                    .map(value -> JsonUtil.parseObjects(String.valueOf(value), FindUserByIdRespDTO.class))
+                    .filter(Objects::nonNull)
+                    .collect(Collectors.toCollection(ArrayList::new));
         }
 
         if(CollUtil.size(userIds) == CollUtil.size(ans))

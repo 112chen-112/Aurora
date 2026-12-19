@@ -1,6 +1,7 @@
 package com.quanxiaoha.xiaohashu.note.biz.service.impl;
 
 
+import com.quanxiaoha.framework.common.util.RedisMembership;
 import cn.hutool.core.collection.CollUtil;
 import cn.hutool.core.util.RandomUtil;
 import com.alibaba.nacos.shaded.com.google.common.base.Preconditions;
@@ -571,9 +572,9 @@ public class NoteServiceImpl implements NoteService {
         Long creatorId = checkNoteExistAndGetCreatorId(noteId);
 
         //判断是否点赞过笔记
-        String bloomKey = RedisKeyConstants.buildBloomUserNoteLikeListKey(userId);
+        String bloomKey = RedisMembership.key(RedisKeyConstants.buildBloomUserNoteLikeListKey(userId));
         DefaultRedisScript<Long> script = new DefaultRedisScript<>();
-        script.setScriptSource(new ResourceScriptSource(new ClassPathResource("/lua/bloom_note_like_check.lua")));//布隆过滤器检查的监本
+        script.setScriptText(RedisMembership.script("bloom_note_like_check.lua"));
         script.setResultType(Long.class);
         // 执行 Lua 脚本，拿到返回结果
         Long result = redisTemplate.execute(script, Collections.singletonList(bloomKey), noteId);
@@ -609,8 +610,7 @@ public class NoteServiceImpl implements NoteService {
 
                 //调用脚本，重建布隆过滤器，并添加此次点赞数据
 
-                script.setScriptSource(new ResourceScriptSource(
-                        new ClassPathResource("lua/bloom_add_note_like_and_expire.lua")));//重建布隆过滤器的脚本
+                script.setScriptText(RedisMembership.script("bloom_add_note_like_and_expire.lua"));
                 script.setResultType(Long.class);
                 redisTemplate.execute(script,Collections.singletonList(bloomKey),noteId,expireSeconds);
                 //但是count == 0的情况并不意味着没有点赞，因此也应当查库重建布隆过滤器
@@ -766,7 +766,7 @@ public class NoteServiceImpl implements NoteService {
         args[i] = expireSeconds;
         DefaultRedisScript<Long> script = new DefaultRedisScript<>();
         // Lua 脚本路径
-        script.setScriptSource(new ResourceScriptSource(new ClassPathResource("/lua/bloom_batch_add_note_like_and_expire.lua")));
+        script.setScriptText(RedisMembership.script("bloom_batch_add_note_like_and_expire.lua"));
         // 返回值类型
         script.setResultType(Long.class);
         redisTemplate.execute(script, Collections.singletonList(bloomKey), args);
@@ -825,8 +825,8 @@ public class NoteServiceImpl implements NoteService {
 
         DefaultRedisScript<Long> script = new DefaultRedisScript<>();
         script.setResultType(Long.class);
-        script.setScriptSource(new ResourceScriptSource(new ClassPathResource("lua/bloom_note_unlike_check.lua")));
-        String bloomkey = RedisKeyConstants.buildBloomUserNoteLikeListKey(userId);
+        script.setScriptText(RedisMembership.script("bloom_note_unlike_check.lua"));
+        String bloomkey = RedisMembership.key(RedisKeyConstants.buildBloomUserNoteLikeListKey(userId));
         //检查笔记是否被点赞过
         //查bloom
 
@@ -898,10 +898,9 @@ public class NoteServiceImpl implements NoteService {
 
 //        checkNoteExist(noteId);
         Long creatorId = checkNoteExistAndGetCreatorId(noteId);
-        String bloomKey = RedisKeyConstants.buildBloomUserNoteCollectListKey(userId);
+        String bloomKey = RedisMembership.key(RedisKeyConstants.buildBloomUserNoteCollectListKey(userId));
         DefaultRedisScript<Long> script = new DefaultRedisScript<>();
-        script.setScriptSource(new ResourceScriptSource
-                (new ClassPathResource("lua/bloom_note_collect_check.lua")));
+        script.setScriptText(RedisMembership.script("bloom_note_collect_check.lua"));
         script.setResultType(Long.class);
 
         Long result = redisTemplate.execute(script, Collections.singletonList(bloomKey), noteId);
@@ -924,7 +923,7 @@ public class NoteServiceImpl implements NoteService {
                 }
                 // 首次收藏也要立即写入过滤器，避免刚收藏时被判断为未收藏。
                 var add = new DefaultRedisScript<Long>();
-                add.setScriptSource(new ResourceScriptSource(new ClassPathResource("lua/bloom_add_note_like_and_expire.lua")));
+                add.setScriptText(RedisMembership.script("bloom_add_note_like_and_expire.lua"));
                 add.setResultType(Long.class);
                 redisTemplate.execute(add, Collections.singletonList(bloomKey), noteId, 86400L);
                 break;
@@ -1037,15 +1036,14 @@ public class NoteServiceImpl implements NoteService {
 
 
     private void buildNoteCollectBloom(Long userId) {
-        String bloomKey = RedisKeyConstants.buildBloomUserNoteCollectListKey(userId);
+        String bloomKey = RedisMembership.key(RedisKeyConstants.buildBloomUserNoteCollectListKey(userId));
 
         List<Long> l = noteCollectionDOMapper.selectNoteIdsByUserId(userId);
         try {
             if(Objects.nonNull(l))
             {
                 DefaultRedisScript<Long> script = new DefaultRedisScript<>();
-                script.setScriptSource(new ResourceScriptSource(
-                        new ClassPathResource("/lua/bloom_batch_add_note_collect_and_expire.lua")));
+                script.setScriptText(RedisMembership.script("bloom_batch_add_note_collect_and_expire.lua"));
                 script.setResultType(Long.class);
                 List<Object> luaArgs = new ArrayList<>(l);
                 luaArgs.add(RandomUtil.randomInt(60*60*24)+60*60*24);
@@ -1065,10 +1063,10 @@ public class NoteServiceImpl implements NoteService {
         Long userId = LoginUserContextHolder.getUserId();
         Long creatorId = checkNoteExistAndGetCreatorId(noteId);
 
-        String bloomKey = RedisKeyConstants.buildBloomUserNoteCollectListKey(userId);
+        String bloomKey = RedisMembership.key(RedisKeyConstants.buildBloomUserNoteCollectListKey(userId));
         DefaultRedisScript<Long> script = new DefaultRedisScript<>();
         // Lua 脚本路径
-        script.setScriptSource(new ResourceScriptSource(new ClassPathResource("/lua/bloom_note_uncollect_check.lua")));
+        script.setScriptText(RedisMembership.script("bloom_note_uncollect_check.lua"));
         // 返回值类型
         script.setResultType(Long.class);
         Long result = redisTemplate.execute(script, Collections.singletonList(bloomKey), noteId);

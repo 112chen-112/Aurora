@@ -75,6 +75,7 @@ public class CommentHeatUpdateConsumer implements RocketMQListener<String> {
             }
         });
         log.info("==> 去重后的评论 ID: {}", commentIds);
+        if (commentIds.isEmpty()) return;
         List<Long> commentIdsList = commentIds.stream().toList();
         List<CommentDO> commentDOS = commentDOMapper.selectByCommentIds(commentIdsList);
 
@@ -82,6 +83,7 @@ public class CommentHeatUpdateConsumer implements RocketMQListener<String> {
         List<Long> ids = Lists.newArrayList();
 
         commentDOS.forEach(commentDO -> {
+            if (commentDO.getLevel() != 1) return; // 热榜只展示一级评论
             Long commentId = commentDO.getId();
             Long likeTotal = commentDO.getLikeTotal();
             Long replyTotal = commentDO.getChildCommentTotal();
@@ -94,6 +96,7 @@ public class CommentHeatUpdateConsumer implements RocketMQListener<String> {
                     .heat(heat.doubleValue())
                     .noteId(commentDO.getNoteId()).build());
         });
+        if (ids.isEmpty()) return;
         int count = commentDOMapper.batchUpdateHeatByCommentIds(ids,commentHeatBOS);
         if(count == 0) return;
         updateRedisHotComments(commentHeatBOS);
@@ -102,8 +105,7 @@ public class CommentHeatUpdateConsumer implements RocketMQListener<String> {
 
     private void updateRedisHotComments(List<CommentHeatBO> commentHeatBOS) {
         Map<Long, List<CommentHeatBO>> noteIdAndBOListMap = commentHeatBOS.stream()
-                .filter(commentHeatBO -> commentHeatBO.getHeat() > 0)
-                .collect(Collectors.groupingBy(CommentHeatBO::getId));
+                .collect(Collectors.groupingBy(CommentHeatBO::getNoteId));
 
         noteIdAndBOListMap.forEach((noteId,bos)->{
             String key = RedisKeyConstants.buildCommentListKey(noteId);
@@ -113,7 +115,7 @@ public class CommentHeatUpdateConsumer implements RocketMQListener<String> {
             // 返回值类型
             script.setResultType(Long.class);
             List<Object> args = Lists.newArrayList();
-            commentHeatBOS.forEach(commentHeatBO -> {
+            bos.forEach(commentHeatBO -> {
                 args.add(commentHeatBO.getId()); // Member: 评论ID
                 args.add(commentHeatBO.getHeat()); // Score: 热度值
             });
