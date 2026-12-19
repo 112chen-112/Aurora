@@ -15,7 +15,9 @@ public class FindFansUserRspVO {
     /**
      * 用户ID
      */
+    @com.fasterxml.jackson.databind.annotation.JsonSerialize(using = com.fasterxml.jackson.databind.ser.std.ToStringSerializer.class)
     private Long userId;
+    private boolean following;
 
     /**
      * 头像

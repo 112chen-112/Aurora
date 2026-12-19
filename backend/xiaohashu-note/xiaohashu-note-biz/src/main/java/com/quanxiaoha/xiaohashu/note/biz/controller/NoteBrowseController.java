@@ -86,9 +86,11 @@ public class NoteBrowseController {
         catalog.requireReadable(req.noteId(),viewer);
         return Response.success(db.queryForObject("""
                 SELECT EXISTS(SELECT 1 FROM t_note_like WHERE note_id=? AND user_id=? AND status=1),
-                       EXISTS(SELECT 1 FROM t_note_collection WHERE note_id=? AND user_id=? AND status=1)
-                """, (rs,i) -> Map.of("noteId",req.noteId().toString(),"isLiked",rs.getBoolean(1),"isCollected",rs.getBoolean(2)),
-                req.noteId(),viewer,req.noteId(),viewer));
+                       EXISTS(SELECT 1 FROM t_note_collection WHERE note_id=? AND user_id=? AND status=1),
+                       EXISTS(SELECT 1 FROM t_following f JOIN t_note n ON f.following_user_id=n.creator_id
+                              WHERE f.user_id=? AND n.id=?)
+                """, (rs,i) -> Map.of("noteId",req.noteId().toString(),"isLiked",rs.getBoolean(1),"isCollected",rs.getBoolean(2),
+                        "following",rs.getBoolean(3)), req.noteId(),viewer,req.noteId(),viewer,viewer,req.noteId()));
     }
 
     @org.springframework.transaction.annotation.Transactional(readOnly = true)

@@ -13,7 +13,9 @@ import lombok.NoArgsConstructor;
 @Builder
 public class FindFollowingUserRspVO {
 
+    @com.fasterxml.jackson.databind.annotation.JsonSerialize(using = com.fasterxml.jackson.databind.ser.std.ToStringSerializer.class)
     private Long userId;
+    private boolean following;
 
     private String avatar;
 

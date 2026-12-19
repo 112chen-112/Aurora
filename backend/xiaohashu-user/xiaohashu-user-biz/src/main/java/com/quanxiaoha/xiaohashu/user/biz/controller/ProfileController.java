@@ -22,6 +22,7 @@ public class ProfileController {
                 SELECT CAST(u.id AS CHAR) AS userId,u.nickname,u.avatar,u.xiaohashu_id AS xiaohashuId,u.sex,
                        IF(u.id=?,u.birthday,NULL) AS birthday,TIMESTAMPDIFF(YEAR,u.birthday,CURDATE()) AS age,
                        u.introduction,u.background_img AS backgroundImg,
+                       EXISTS(SELECT 1 FROM t_following WHERE user_id=? AND following_user_id=u.id) AS following,
                        (SELECT COUNT(*) FROM t_following WHERE user_id=u.id) AS followingTotal,
                        (SELECT COUNT(*) FROM t_fans WHERE user_id=u.id) AS fansTotal,
                        (SELECT COUNT(*) FROM t_note WHERE creator_id=u.id AND status=1 AND (visible=0 OR creator_id=?)) AS noteTotal,
@@ -30,7 +31,7 @@ public class ProfileController {
                        (SELECT COALESCE(SUM(s.like_total+s.collect_total),0) FROM t_note_count s JOIN t_note n ON s.note_id=n.id
                         WHERE n.creator_id=u.id AND n.status=1 AND (n.visible=0 OR n.creator_id=?)) AS likeAndCollectTotal
                 FROM t_user u WHERE u.id=? AND u.status=0 AND u.is_deleted=0
-                """,viewer,viewer,viewer,viewer,id);
+                """,viewer,viewer,viewer,viewer,viewer,id);
         return rows.isEmpty() ? Response.fail("用户不存在") : Response.success(rows.get(0));
     }
 }

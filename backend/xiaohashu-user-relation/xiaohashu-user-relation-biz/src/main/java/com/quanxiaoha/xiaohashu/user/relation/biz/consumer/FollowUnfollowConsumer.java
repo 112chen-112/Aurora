@@ -61,14 +61,14 @@ public class FollowUnfollowConsumer implements RocketMQListener<Message> {
 
     @Override
     public void onMessage(Message message) {
-        String bodyJsonStr = new String(message.getBody());
+        String bodyJsonStr = new String(message.getBody(), java.nio.charset.StandardCharsets.UTF_8);
         String tag = message.getTags();
         log.info("==> FollowUnfollowConsumer 消费了消息 {}, tags: {}", bodyJsonStr, tag);
 
         if(Objects.equals(tag,MQConstants.TAG_FOLLOW))
         {
             handleFollowMessage(bodyJsonStr);
-        }else {
+        } else if (Objects.equals(tag, MQConstants.TAG_UNFOLLOW)) {
             handleUnfollowMessage(bodyJsonStr);
         }
     }
@@ -81,27 +81,14 @@ public class FollowUnfollowConsumer implements RocketMQListener<Message> {
         Long unfollowUserId = unfollowUserMqDTO.getUnfollowUserId();
 
 
-        boolean isSuccess = Boolean.TRUE.equals(transactionTemplate.execute(status ->
-        {
-            try {
-//                FollowingDO f = FollowingDO.builder().userId(userId).followingUserId(unfollowUserId).build();
-                int count = followingDOMapper.deleteByUserIdAndFollowingUserId(userId,unfollowUserId);
-                if(count>0) fansDOMapper.deleteByUserIdAndFansUserId(unfollowUserId,userId);
-                return true;
-            }catch (Exception e)
-            {
-                status.setRollbackOnly();
-                log.error("", e);
-            }
-            return false;
+        boolean changed = Boolean.TRUE.equals(transactionTemplate.execute(status -> {
+            int removed = followingDOMapper.deleteByUserIdAndFollowingUserId(userId, unfollowUserId);
+            if (removed == 0) return false;
+            fansDOMapper.deleteByUserIdAndFansUserId(unfollowUserId, userId);
+            return true;
         }));
-
-        //数据库删除成功，修改fans缓存
-        if(isSuccess)
-        {
-            String k = RedisKeyConstant.buildUserFansKey(unfollowUserId);
-            redisTemplate.opsForZSet().remove(k,userId);
-        }
+        if (!changed) return;
+        redisTemplate.opsForZSet().remove(RedisKeyConstant.buildUserFansKey(unfollowUserId), userId);
 
         CountFollowUnfollowMqDTO countFollowUnfollowMqDTO = CountFollowUnfollowMqDTO
                 .builder().targetUserId(unfollowUserId).userId(userId).type(FollowUnfollowTypeEnum.Unfollow.getCode()).build();
@@ -121,35 +108,18 @@ public class FollowUnfollowConsumer implements RocketMQListener<Message> {
         LocalDateTime createTime = followUserMqDTO.getCreateTime();
         if(createTime == null) return;
         rateLimiter.acquire();
-        boolean isSuccess = Boolean.TRUE.equals(
-                transactionTemplate.execute(status -> {
-                    //关注成功要在粉丝表，关注表各插一条数据
-                    try {
-                        FollowingDO followingDO = FollowingDO
-                                .builder()
-                                .createTime(createTime)
-                                .followingUserId(followUserId)
-                                .userId(userId)
-                                .build();
-                        FansDO fansDO = FansDO
-                                .builder()
-                                .createTime(createTime)
-                                .fansUserId(userId)
-                                .userId(followUserId)
-                                .build();
-                        followingDOMapper.insert(followingDO);
-                        fansDOMapper.insert(fansDO);
-                        return true;
-                    }catch (Exception ex)
-                    {
-                        status.setRollbackOnly();
-                        log.error("", ex);
-                    }
-                    return false;
-                }
-                ));
-        log.info("## 数据库添加记录结果：{}", isSuccess);
-        //添加
+        try {
+            transactionTemplate.executeWithoutResult(status -> {
+                followingDOMapper.insert(FollowingDO.builder().createTime(createTime)
+                        .followingUserId(followUserId).userId(userId).build());
+                fansDOMapper.insert(FansDO.builder().createTime(createTime)
+                        .fansUserId(userId).userId(followUserId).build());
+            });
+        } catch (org.springframework.dao.DuplicateKeyException duplicate) {
+            // 同一关注消息重复投递时，不重复增加两端的计数。
+            return;
+        }
+
         String fanUserKey = RedisKeyConstant.buildUserFansKey(followUserId);
         DefaultRedisScript<Long> script = new DefaultRedisScript<>();
         script.setScriptSource(new ResourceScriptSource(

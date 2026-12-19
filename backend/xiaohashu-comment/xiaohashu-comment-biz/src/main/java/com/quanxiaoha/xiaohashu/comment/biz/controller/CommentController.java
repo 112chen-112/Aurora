@@ -6,6 +6,8 @@ import com.quanxiaoha.framework.common.response.Response;
 import com.quanxiaoha.xiaohashu.comment.biz.model.dto.UnLikeCommentReqVO;
 import com.quanxiaoha.xiaohashu.comment.biz.model.vo.*;
 import com.quanxiaoha.xiaohashu.comment.biz.service.CommentService;
+import com.quanxiaoha.xiaohashu.comment.biz.service.CommentDeletionService;
+import jakarta.validation.constraints.NotNull;
 import jakarta.annotation.Resource;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.validation.annotation.Validated;
@@ -22,6 +24,16 @@ public class CommentController {
 
     @Resource
     private CommentService commentService;
+
+    @Resource
+    private CommentDeletionService deletionService;
+
+    public record DeleteRequest(@NotNull Long commentId) {}
+
+    @PostMapping("/delete")
+    public Response<?> delete(@Validated @RequestBody DeleteRequest request) {
+        return Response.success(deletionService.delete(request.commentId()));
+    }
 
     @PostMapping("/publish")
     @ApiOperationLog(description = "发布评论")

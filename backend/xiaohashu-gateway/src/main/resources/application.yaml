@@ -23,12 +23,7 @@ spring:
             - Path=/oss/**
           filters:
             - StripPrefix=1
-        - id: kv
-          uri: lb://xiaohashu-kv
-          predicates:
-            - Path=/kv/**
-          filters:
-            - StripPrefix=1
+        # KV 和计数接口只供内部服务调用。
         - id: note
           uri: lb://xiaohashu-note
           predicates:

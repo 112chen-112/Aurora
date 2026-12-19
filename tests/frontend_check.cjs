@@ -17,6 +17,7 @@ async function run() {
   }
   const other = { ...note, id: '202', title: '自习室选座指南', creatorId: '102', cover: '/campus/202.svg' }
   let deleted = false
+  let deletedReply = false
   let rejectLike = true
   let failList = true
   let pending = true
@@ -52,11 +53,16 @@ async function run() {
         return ok({ ...row, imgUris: [row.cover], creatorName: row.nickname,
           content: '这里有窗景', collectTotal: 0, commentTotal: 0, topics: [{ name: '校园生活', id: 11 }] })
       }
-      case '/note/note/isLikedAndCollectedData': return ok({ isLiked: note.liked, isCollected: false })
+      case '/note/note/isLikedAndCollectedData': return ok({ isLiked: note.liked, isCollected: false, following: false })
       case '/comment/comment/list': return list([{
-        commentId: '301', userId: '102', nickname: '云帆', content: '几点看日落？', childCommentTotal: 1, likeTotal: 0,
-        firstReplyComment: { commentId: '302', userId: '101', nickname: '星野', content: '下午五点', likeTotal: 0 }
+        commentId: '301', userId: '102', nickname: '云帆', content: '几点看日落？', childCommentTotal: deletedReply ? 0 : 1, likeTotal: 0,
+        firstReplyComment: deletedReply ? null : { commentId: '302', userId: '101', nickname: '星野', content: '下午五点', likeTotal: 0 }
       }])
+      case '/relation/relation/follow':
+      case '/relation/relation/unfollow': return ok()
+      case '/comment/comment/delete':
+        deletedReply = true
+        return ok({ deletedIds: ['302'], commentTotal: 1 })
       case '/comment/comment/publish': return ok('51234567890123456')
       case '/note/note/like':
         if (rejectLike) { rejectLike = false; return fail() }
@@ -114,6 +120,12 @@ async function run() {
     await page.locator('.note-card img').first().click()
     await exact('几点看日落？').waitFor()
     await exact('下午五点').waitFor()
+    assert.equal(await page.getByRole('button', { name: '删除评论', exact: true }).count(), 1)
+    await button('删除评论').click()
+    await button('确认删除评论').click()
+    await exact('下午五点').waitFor({ state: 'hidden' })
+    await exact('几点看日落？').waitFor()
+    assert.equal(last('/comment/delete').body.commentId, '302')
     await page.getByPlaceholder('说点什么...').click()
     await page.getByPlaceholder('说点什么...').fill('谢谢分享')
     await button('发送').click()
@@ -139,6 +151,11 @@ async function run() {
     await page.locator('.note-card img').first().click()
     await page.getByRole('heading', { name: other.title, level: 1 }).waitFor()
     assert.equal(await button('编辑笔记').count(), 0)
+    await button('关注').click()
+    await button('取消关注').click()
+    await button('关注').waitFor()
+    assert.equal(last('/relation/follow').body.followUserId, '102')
+    assert.equal(last('/relation/unfollow').body.unfollowUserId, '102')
     await page.mouse.click(14, 200)
     await exact('互动分析').click()
     await exact('待核对').waitFor()
@@ -168,7 +185,7 @@ async function run() {
     assert.deepEqual(published.body.topicIds, [12])
     assert.deepEqual(published.body.newTopicNames, ['期末'])
     assert.deepEqual(errors, [])
-    console.log('PASS browser fixtures: retry, login, profile, like failure/success, edit, unlike, collect, delete, ownership, analytics, publish.')
+    console.log('PASS browser fixtures: retry, login, profile, like failure/success, edit, unlike, collect, delete, ownership, comment delete/post, follow/unfollow, analytics, publish.')
   } catch (err) {
     console.error('Page errors:', errors, 'Requests:', calls.map(c => c.api).join(' '))
     console.error((await page.locator('body').innerText()).slice(-460))

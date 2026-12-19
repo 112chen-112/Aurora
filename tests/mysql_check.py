@@ -63,8 +63,9 @@ def main():
                 path, = SCRIPTS.glob(f"{number:02d}-*.sql")
                 print("MySQL", path.name, flush=True)
                 subprocess.run(admin, input=path.read_bytes(), env=env, check=True, stdout=subprocess.DEVNULL)
-            command = [maven, "-B", "-ntp", "-f", "backend/pom.xml", "-pl", ":xiaohashu-note-biz", "-am",
-                       "-Dtest=CampusMySqlTest", "-Dsurefire.failIfNoSpecifiedTests=false", "test"]
+            command = [maven, "-B", "-ntp", "-f", "backend/pom.xml", "-pl",
+                       ":xiaohashu-note-biz,:xiaohashu-comment-biz,:xiaohashu-count-biz,:xiaohashu-user-relation-biz", "-am",
+                       "-Dtest=Campus*MySqlTest", "-Dsurefire.failIfNoSpecifiedTests=false", "test"]
             subprocess.run(command, cwd=ROOT, check=True,
                            env=dict(os.environ, AURORA_TEST_PORT=port, AURORA_TEST_PASSWORD=password))
             extra = SCRIPTS.parent / "optional" / "scale-demo.sql"

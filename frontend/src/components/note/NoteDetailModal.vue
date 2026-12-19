@@ -50,12 +50,8 @@
               </router-link>
               
 
-              <button 
-              v-if="!isAuthor"
-              @click="handleFollow"
-              class="bg-[#ff2442] text-white px-6 py-2 rounded-full font-bold hover:opacity-90 w-[96px] h-[40px] cursor-pointer">
-                关注
-              </button>
+              <FollowButton v-if="!isAuthor && stateLoaded" :user-id="currNote.creatorId"
+                :following="following" @changed="following = $event" />
             </div>
 
             <!-- 评论区域容器 -->
@@ -95,6 +91,7 @@
                 @click-comment="focusComment"
                 @expand-replies="handleExpandReplies"
                 @like="handleCommentLike"
+                @delete="handleDeleteComment"
               />
             </div>
             
@@ -313,8 +310,8 @@ import NoteOwnerActions from './NoteOwnerActions.vue'
 import ImageCarousel from '@/components/common/ImageCarousel.vue'
 import VideoPlayer from '@/components/common/VideoPlayer.vue'
 import { getNoteDetail, likeNote, unlikeNote, collectNote, uncollectNote, isLikedAndCollectedData } from '@/api/note' // 获取笔记详情的API
-import { getCommentList, publishComment, getChildCommentList, likeComment, unlikeComment } from '@/api/comment'
-import { followUser } from '@/api/relation'
+import { getCommentList, publishComment, getChildCommentList, likeComment, unlikeComment, deleteComment } from '@/api/comment'
+import FollowButton from '@/components/user/FollowButton.vue'
 import { useUserStore } from '@/stores/user'
 import { message } from '@/utils/message'
 import { uploadFile } from '@/api/file' // 导入文件上传API
@@ -338,6 +335,7 @@ const currNoteId = ref('')
 const emit = defineEmits(['update:visible', 'changed'])
 const detailLoaded = ref(false)
 const stateLoaded = ref(false)
+const following = ref(null)
 const isAuthor = computed(() => !!userStore.token && userStore.profile.userId != null &&
   String(userStore.profile.userId) === String(currNote.value.creatorId))
 
@@ -442,7 +440,7 @@ const moreCommentsCount = computed(() => Math.max(0, commentTotal.value - commen
 const isLoadingMoreComments = ref(false)
 
 function withFirstReply(row) {
-  return { ...row, childComments: row.firstReplyComment ? [row.firstReplyComment] : [] }
+  return { ...row, childComments: row.childComments ?? (row.firstReplyComment ? [row.firstReplyComment] : []) }
 }
 
 const loadMoreComments = () => {
@@ -590,6 +588,7 @@ watch(() => props.visible, (newVisible, _, onCleanup) => {
       if (!active || !res.success) return
       isNoteLiked.value = res.data.isLiked
       isNoteCollected.value = res.data.isCollected
+      following.value = res.data.following ?? null
       stateLoaded.value = true
     }).catch(() => { if (active) message.show('互动状态暂时无法加载') })
   } else {
@@ -732,6 +731,45 @@ const findParentComment = (commentId, commentsList) => {
 }
 
 // 修改发布评论函数
+async function handleDeleteComment({ id, done }) {
+  const target = currNote.value
+  try {
+    const result = await deleteComment(id)
+    if (!result.success) return message.show(result.message || '删除评论失败')
+    if (currNote.value !== target) return
+    const deleted = new Set((result.data?.deletedIds || [id]).map(String))
+    if (deleted.has(String(replyTo.value?.commentId))) onCancel()
+    const remaining = []
+    for (const row of comments.value) {
+      if (deleted.has(String(row.commentId))) {
+        commentTotal.value = Math.max(0, commentTotal.value - 1)
+        continue
+      }
+      const children = row.childComments || []
+      const kept = children.filter(item => !deleted.has(String(item.commentId)))
+      if (children.length !== kept.length) {
+        row.childComments = kept
+        row.childCommentTotal = Math.max(0, Number(row.childCommentTotal || 0) - deleted.size)
+      }
+      remaining.push(row)
+    }
+    comments.value = remaining
+    target.commentTotal = Number(result.data?.commentTotal ?? Math.max(0, target.commentTotal - deleted.size))
+    message.show('已删除评论')
+    // 删除回复可能更改首条回复和分页边界，重新读取主评论第一页。
+    const refreshed = await getCommentList(target.id, 1)
+    if (target !== currNote.value || !refreshed.success) return
+    comments.value = (refreshed.data || []).map(withFirstReply)
+    commentTotal.value = Number(refreshed.totalCount || 0)
+    currCommentPageNo.value = 1
+    totalCommentPage.value = refreshed.totalPage
+  } catch {
+    // 请求错误由客户端提示。
+  } finally {
+    done()
+  }
+}
+
 const posting = ref(false)
 const handlePublishComment = () => {
   if (posting.value) return
@@ -937,16 +975,6 @@ const handleCommentLike = async ({ comment, liked, done }) => {
   }
 }
 
-const handleFollow = () => {
-  if (!isLoggedIn.value) return (showLoginModal.value = true)
-  followUser(currNote.value.creatorId).then(res => {
-    if (!res.success) {
-      message.show(res.message)
-      return
-    }
-    message.show('关注成功')
-  })
-}
 </script>
 
 <style scoped>

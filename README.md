@@ -4,11 +4,11 @@ Aurora 是一个内容分享社区，支持笔记、评论、点赞、收藏、�
 
 ## 课程版入口
 
-本地课程版以 GitHub 提交 `8464534` 为基础，参考了 2025 年 4 月 4 日小哈书代码包中的接口和表结构。原工程来自[犬小哈实战专栏](https://www.quanxiaoha.com/column/)。请在课程报告中说明来源、沿用部分和组内实际完成的改造。
+课程版以 GitHub 提交 `8464534` 为基础，参考了 2025 年 4 月 4 日小哈书代码包中的接口和表结构。原工程来自[犬小哈实战专栏](https://www.quanxiaoha.com/column/)。请在课程报告中说明来源、沿用部分和组内实际完成的改造。
 
 - [项目结构、压缩包对照、E-R 图与验证步骤](docs/课程版结构与验证.md)
 - [课程表结构升级](database/mysql/05-campus-schema.sql) · [本地演示数据](database/mysql/06-campus-demo.sql) · [多表查询](database/mysql/07-campus-queries.sql)
-- [前端运行与交互](frontend/README.md) · [数据库回归测试](tests/mysql_check.py)
+- [前端运行与交互](frontend/README.md) · [接口对照检查](tests/contract_check.py) · [数据库回归测试](tests/mysql_check.py)
 
 ## 从这里开始
 

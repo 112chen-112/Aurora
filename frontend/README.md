@@ -1,6 +1,6 @@
 # Aurora 前端
 
-本目录来自 2025 年 4 月 4 日小哈书代码包中的 `xiaohashu-vue3.zip`。课程版沿用原有 Vue 3 和 Pinia，增加作者编辑、删除、密码登录和互动分析，并调整多话题发布及接口字段。
+本目录来自 2025 年 4 月 4 日小哈书代码包中的 `xiaohashu-vue3.zip`。课程版沿用原有 Vue 3 和 Pinia，增加作者编辑和删除笔记、删除评论、取消关注、密码登录和互动分析，并调整多话题发布及接口字段。
 
 ## 本地启动
 
@@ -39,6 +39,8 @@ npm run dev
 | 多话题图文 | `/oss/file/upload`、`/note/topic/list`、`/note/note/publish` | 上传返回可访问地址，提交频道、已有话题和新话题 |
 | 笔记详情 | `/note/note/detail`、`/note/note/isLikedAndCollectedData` | 详情返回话题、正文及明细计数 |
 | 作者操作 | `/note/note/update`、`/note/note/delete` | 编辑标题与正文，删除需确认，后端校验作者 |
+| 关注与取消 | `/relation/relation/follow`、`/relation/relation/unfollow` | 分别传 `followUserId` 和 `unfollowUserId`。关注状态以当前登录者为准 |
+| 删除评论 | `/comment/comment/delete` | 传 `commentId`，仅评论作者可操作。确认后连同该条评论下的回复一起删除 |
 | 互动分析 | `/note/analytics/overview` | 登录后进入 `/overview`，查看公开笔记排行、话题和统计差异 |
 
 开发代理只在 `npm run dev` 下生效。真实联调需要[课程数据库和后端服务](../docs/课程版结构与验证.md)。浏览器回归使用本地模拟接口，运行方式见同一文档。

@@ -11,6 +11,7 @@
         v-for="comment in comments" 
         :key="comment.commentId" 
         :comment="comment"
+        @delete="$emit('delete', $event)"
         @reply="$emit('reply', $event)"
         @expand-replies="$emit('expand-replies', $event)"
         @like="$emit('like', $event)"
@@ -64,7 +65,7 @@ const props = defineProps({
   }
 })
 
-const emit = defineEmits(['load-more', 'click-comment', 'reply'])
+const emit = defineEmits(['load-more', 'click-comment', 'reply', 'expand-replies', 'like', 'delete'])
 const commentListRef = ref(null)
 
 // 处理滚动事件

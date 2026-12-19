@@ -67,6 +67,10 @@ public class CommentServiceImpl implements CommentService {
     @Resource
     private JdbcTemplate db;
 
+    public static void evictLocalComments(Collection<Long> ids) {
+        LOCAL_CACHE.invalidateAll(ids);
+    }
+
     private void requireReadable(Long noteId, Long parentId) {
         int rows = db.queryForObject("""
                 SELECT COUNT(*) FROM t_note n JOIN t_user u ON n.creator_id=u.id

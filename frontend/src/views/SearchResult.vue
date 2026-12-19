@@ -150,9 +150,8 @@
       <div v-else>
         <div v-for="user in searchResults" :key="user.id" class="flex flex-col">
           <UserCard 
-            :user="user" 
-            @follow="handleFollowUser"
-            @login-required="handleLoginRequired"
+            :user="user"
+              @changed="user.following = $event"
           />
             </div>
           </div>
@@ -189,9 +188,7 @@ import LoadingSpinner from '@/components/common/LoadingSpinner.vue'
 import NoteDetailModal from '@/components/note/NoteDetailModal.vue'
 import { onClickOutside } from '@vueuse/core'
 import { searchNote, searchUser } from '@/api/search'
-import { followUser } from '@/api/relation'
 import UserCard from '@/components/user/UserCard.vue'
-import { message } from '@/utils/message'
 
 const route = useRoute()
 const activeTab = ref('notes') // 默认选中笔记标签
@@ -442,25 +439,6 @@ onMounted(() => {
   console.log('搜索关键词:', keyword)
 })
 
-// 处理用户关注事件
-const handleFollowUser = (userId) => {
-  console.log('关注用户:', userId)
-  // TODO: 调用关注用户的 API
-  followUser(userId).then(res => {
-    if (!res.success) {
-      message.show(res.message)
-      return
-    }
-    message.show('关注成功')
-  })
-}
-
-// 处理登录需求
-const handleLoginRequired = () => {
-  console.log('需要登录才能关注用户')
-  // TODO: 显示登录弹窗
-  // showLoginModal.value = true
-}
 </script>
 
 <style scoped>

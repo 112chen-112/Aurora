@@ -6,7 +6,7 @@
         <!-- 头像 -->
         <div class="flex-shrink-0">
           <img 
-            :src="user.avatar" 
+            :src="user.avatar || defaultAvatar"
             class="avatar"
           />
         </div>
@@ -15,7 +15,7 @@
         <div class="user-info">
           <h3 class="nickname">{{ user.nickname }}</h3>
           <div v-if="type === 'user'" class="mt-[6px]">
-            <span>小红书号：{{ user.xiaohashuId }}</span>
+            <span>极光号 {{ user.xiaohashuId }}</span>
           </div>
           <div v-if="type === 'user' || type === 'fans'" class="mt-[6px] flex items-center">
             <span>粉丝・{{ user.fansTotal || 0 }}
@@ -33,62 +33,19 @@
       </div>
     </router-link>
     
-    <!-- 右侧关注按钮 - 根据关注状态显示不同样式 -->
-    <button 
-      :class="[
-        'follow-button', 
-        user.isLiked ? 'followed' : ''
-      ]"
-      @click="handleFollow"
-    >
-      {{ user.isLiked ? '已关注' : '关注' }}
-    </button>
+    <FollowButton :user-id="user.userId" :following="user.following" @changed="$emit('changed', $event)" />
   </div>
 </template>
 
 <script setup>
-import { defineProps, defineEmits } from 'vue'
-import { useUserStore } from '@/stores/user'
+import FollowButton from './FollowButton.vue'
+import defaultAvatar from '@/assets/avatar.png'
 
-const props = defineProps({
-  type: {
-    type: String,
-    required: true,
-    default: 'user'
-  },
-  user: {
-    type: Object,
-    required: true,
-    default: () => ({
-      userId: '',
-      nickname: '',
-      avatar: '',
-      xiaohashuId: '',
-      fansTotal: 0,
-      noteTotal: 0,
-      isLiked: true,
-      introduction: ''
-    })
-  }
+defineProps({
+  type: { type: String, default: 'user' },
+  user: { type: Object, required: true }
 })
-
-const emit = defineEmits(['follow'])
-const userStore = useUserStore()
-
-// 处理关注按钮点击
-const handleFollow = () => {
-  console.log('点击关注了')
-  // 检查用户是否已登录
-  if (!userStore.token) {
-    // 可以触发登录弹窗
-    emit('login-required')
-    return
-  }
-  
-  // 触发关注事件
-  emit('follow', props.user.userId)
-}
-
+defineEmits(['changed'])
 </script>
 
 <style scoped>
@@ -147,28 +104,4 @@ const handleFollow = () => {
     height: 12px;
     border: .5px solid var(--color-border);
 }
-
-.follow-button {
-    cursor: pointer;
-    -webkit-user-select: none;
-    user-select: none;
-    white-space: nowrap;
-    outline: none;
-    background: none;
-    border: none;
-    vertical-align: middle;
-    text-align: center;
-    display: inline-block;
-    padding: 0;
-    border-radius: 100px;
-    font-weight: 500;
-    background-color: #ff2e4d;
-    color: #fff;
-    font-size: 16px;
-    font-weight: 600;
-    line-height: 16px;
-    padding: 0 24px;
-    height: 40px;
-    width: 96px;
-}
-</style> 
+</style>

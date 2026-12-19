@@ -2,7 +2,6 @@ package com.quanxiaoha.xiaohashu.user.relation.biz.service.Impl;
 
 import cn.hutool.core.collection.CollUtil;
 import cn.hutool.core.util.RandomUtil;
-import com.alibaba.nacos.shaded.com.google.common.base.Preconditions;
 import com.quanxiaoha.framework.biz.context.holder.LoginUserContextHolder;
 import com.quanxiaoha.framework.common.exception.BizException;
 import com.quanxiaoha.framework.common.response.PageResponse;
@@ -12,9 +11,7 @@ import com.quanxiaoha.framework.common.util.JsonUtil;
 import com.quanxiaoha.xiaohashu.user.dto.resp.FindUserByIdRespDTO;
 import com.quanxiaoha.xiaohashu.user.relation.biz.contants.MQConstants;
 import com.quanxiaoha.xiaohashu.user.relation.biz.contants.RedisKeyConstant;
-import com.quanxiaoha.xiaohashu.user.relation.biz.domain.dataobject.FansDO;
 import com.quanxiaoha.xiaohashu.user.relation.biz.domain.dataobject.FollowingDO;
-import com.quanxiaoha.xiaohashu.user.relation.biz.domain.mapper.FansDOMapper;
 import com.quanxiaoha.xiaohashu.user.relation.biz.domain.mapper.FollowingDOMapper;
 import com.quanxiaoha.xiaohashu.user.relation.biz.enums.LuaResultEnum;
 import com.quanxiaoha.xiaohashu.user.relation.biz.enums.ResponseCodeEnum;
@@ -30,14 +27,13 @@ import org.apache.rocketmq.client.producer.SendResult;
 import org.apache.rocketmq.spring.core.RocketMQTemplate;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.core.io.ClassPathResource;
-import org.springframework.core.task.TaskExecutor;
 import org.springframework.data.redis.core.RedisTemplate;
 import org.springframework.data.redis.core.script.DefaultRedisScript;
 import org.springframework.messaging.Message;
 import org.springframework.messaging.support.MessageBuilder;
-import org.springframework.scheduling.concurrent.ThreadPoolTaskExecutor;
 import org.springframework.scripting.support.ResourceScriptSource;
 import org.springframework.stereotype.Service;
+import org.springframework.jdbc.core.JdbcTemplate;
 
 import java.time.LocalDateTime;
 import java.util.*;
@@ -57,10 +53,8 @@ public class RelationServiceImpl implements RelationService {
 
     @Resource
     private RocketMQTemplate rocketMQTemplate;
-    @Autowired
-    private FansDOMapper fansDOMapper;
-    @Resource(name = "taskExecutor")
-    private ThreadPoolTaskExecutor taskExecutor;
+    @Resource
+    private JdbcTemplate db;
 
 
     @Override
@@ -117,11 +111,9 @@ public class RelationServiceImpl implements RelationService {
                     result = redisTemplate.execute(s,Collections.singletonList(followingRedisKey),fuId,ts,expireSeconds);
 
                 } else { // 若记录不为空，则将关注关系数据全量同步到 Redis 中，并设置过期时间；
-                    List<FollowingDO> flist = followingDOMapper.selectByUserId(userId);
-                    //构造args数组
-                    Object[] args = buildLuaArgs(flist,ts);
-                    redisTemplate.execute(s1,Collections.singletonList(followingRedisKey),args);
-                    result = redisTemplate.execute(s,Collections.singletonList(followingRedisKey),fuId,ts,expireSeconds);
+                    Object[] args = buildLuaArgs(followingDOS,expireSeconds);
+                    redisTemplate.execute(s1, Collections.singletonList(followingRedisKey), args);
+                    result = redisTemplate.execute(script, Collections.singletonList(followingRedisKey), fuId, ts);
                 }
                 checkLuaScriptResult(result);
                 break;
@@ -145,7 +137,7 @@ public class RelationServiceImpl implements RelationService {
         log.info("==> 开始发送关注操作 MQ, 消息体: {}", followUserMqDTO);
         //MQ异步写库
         Message<String> message = MessageBuilder.withPayload(JsonUtil.toJsonString(followUserMqDTO)).build();
-        rocketMQTemplate.asyncSend(destination, message, new SendCallback() {
+        rocketMQTemplate.asyncSendOrderly(destination, message, userId + ":" + fuId, new SendCallback() {
             @Override
             public void onSuccess(SendResult sendResult) {
                 log.info("==> MQ 发送成功，SendResult: {}", sendResult);
@@ -176,7 +168,7 @@ public class RelationServiceImpl implements RelationService {
         }
     }
 
-    private static Object[] buildLuaArgs(List<FollowingDO> flist, Long ts) {
+    private static Object[] buildLuaArgs(List<FollowingDO> flist, Long expireSeconds) {
 
         int n = 2*flist.size()+1;
         Object[] args = new Object[n];
@@ -186,7 +178,7 @@ public class RelationServiceImpl implements RelationService {
             args[idx+1] = f.getFollowingUserId();
             idx += 2;
         }
-        args[n - 1] = ts;
+        args[n - 1] = expireSeconds;
         return args;
     }
 
@@ -262,13 +254,13 @@ public class RelationServiceImpl implements RelationService {
                 .builder()
                 .unfollowUserId(unfollowUserId)
                 .userId(userId)
-                .createTime(LocalDateTime.now())//何意味
+                .createTime(LocalDateTime.now())
                 .build();
 
         Message<String> message = MessageBuilder
                 .withPayload(JsonUtil.toJsonString(unfollowUserMqDTO)).build();
         String destination = MQConstants.TOPIC_FOLLOW_OR_UNFOLLOW+":"+MQConstants.TAG_UNFOLLOW;
-        rocketMQTemplate.asyncSend(destination, message, new SendCallback() {
+        rocketMQTemplate.asyncSendOrderly(destination, message, userId + ":" + unfollowUserId, new SendCallback() {
             @Override
             public void onSuccess(SendResult sendResult) {
                 log.info("==> MQ 发送成功，SendResult: {}", sendResult);
@@ -282,229 +274,48 @@ public class RelationServiceImpl implements RelationService {
         return Response.success();
     }
 
+    // 分页数据以 MySQL 已提交的两张关系表为准。关注状态总是相对当前查看者。
     @Override
-    public PageResponse<FindFollowingUserRspVO> findFollowingList(FindFollowingListReqVO findFollowingListReqVO) {
-        Long userId = findFollowingListReqVO.getUserId();
-        Integer pageNo = findFollowingListReqVO.getPageNo();
-        String followRedisKey = RedisKeyConstant.buildUserFollowingKey(userId);
-        //从redis中查zset关注列表的size
-        Long total = redisTemplate.opsForZSet().zCard(followRedisKey);
-        //每页十条数据
-        long limit = 10;
-        if(Objects.isNull(total))
-        {
-            throw new RuntimeException("redis异常，zcard查询结果为null");
-        }
-        // 返参
-        List<FindFollowingUserRspVO> findFollowingUserRspVOS = null;
-
-        if(total>0)
-        {
-            long totalPage = PageResponse.getTotalPage(total, limit);
-            if(totalPage<pageNo)
-            {
-                //页码超出了总页数，直接返回
-                return PageResponse.success(null,pageNo,total);
-            }
-            //查询的页码在总页码之内，使用ZREVANGEBYSCORE 按照score降序获取元素，并用limit字句实现分页
-            long offset = (pageNo - 1) * limit;
-            Set<Object> fUserIdSet = redisTemplate.opsForZSet().reverseRangeByScore(
-                    followRedisKey, Double.NEGATIVE_INFINITY, Double.POSITIVE_INFINITY, offset, limit);
-            if(CollUtil.isNotEmpty(fUserIdSet))
-            {
-                //如果能查出来，就组织转成list并批量查库。
-                List<Long> l = fUserIdSet.stream().map(o -> Long.valueOf(o.toString())).toList();
-                List<FindUserByIdRespDTO> respDTOS = userRpcService.findUserByIds(l);
-                if(CollUtil.isNotEmpty(respDTOS))
-                {
-                    findFollowingUserRspVOS = respDTOS.stream()
-                            .map(d-> FindFollowingUserRspVO.builder()
-                                    .avatar(d.getAvatar())
-                                    .introduction(d.getIntroduction())
-                                    .nickname(d.getNickName())
-                                    .userId(d.getId())
-                                    .build()).toList();
-                }
-            }
-
-        }else {
-//            缓存没有数据，查库。
-            //查询数据库总的数据量
-            long count = followingDOMapper.selectCountByUserId(userId);
-
-            //计算一共多少页，超出页数则直接返回
-            long totalPage = PageResponse.getTotalPage(count,limit);
-            if(totalPage<pageNo||500<pageNo) return PageResponse.success(null,pageNo,total);
-            //偏移量
-            long offset = PageResponse.getOffset(pageNo,limit);
-            //分页查询
-            List<FollowingDO> followingDOS = followingDOMapper.selectPageListByUserId(userId, offset, limit);
-            //总记录数复制给total
-            total = count;//这里应当是方便前端根据total确定请求的offset
-
-            if(CollUtil.isNotEmpty(followingDOS))
-            {
-                //提取所有的id到list
-                List<Long> ids = followingDOS.stream().map(FollowingDO::getFollowingUserId).toList();
-                //去user的rpc服务里面把ids换成返回的vo
-                findFollowingUserRspVOS = rpcUserServiceAndDTO2VO(ids);
-                //异步写redis同步followUser缓存信息
-                taskExecutor.submit(()->syncFollowingList2Redis(userId));
-
-            }
-        }
-
-        return PageResponse.success(findFollowingUserRspVOS,pageNo,total);
-
-    }
-
-    /**
-     * 重建用户关注zset
-     * @param userId
-     */
-    private void syncFollowingList2Redis(Long userId) {
-
-        List<FollowingDO> followingDOS = followingDOMapper.selectByUserId(userId);
-        if(CollUtil.isNotEmpty(followingDOS))
-        {
-            String key = RedisKeyConstant.buildUserFollowingKey(userId);
-            long expireSeconds = 60*24*60+RandomUtil.randomInt(60*24*60);
-            Object[] luaArgs = buildLuaArgs(followingDOS,expireSeconds);
-            DefaultRedisScript<Long> s = new DefaultRedisScript<>();
-            s.setScriptSource(new ResourceScriptSource(new ClassPathResource("/lua/follow_batch_add_and_expire.lua")));
-            s.setResultType(Long.class);
-            redisTemplate.execute(s,Collections.singletonList(key),luaArgs);
-        }
-
-    }
-
-    /**
-     * 通过用户id批量去用户服务查具体信息
-     * @param ids 用户id数组
-     * @return
-     */
-    private List<FindFollowingUserRspVO> rpcUserServiceAndDTO2VO(List<Long> ids) {
-        List<FindUserByIdRespDTO> userByIdRespDTOS = userRpcService.findUserByIds(ids);
-
-        return userByIdRespDTOS.stream().map(
-                        dto -> FindFollowingUserRspVO
-                                .builder()
-                                .userId(dto.getId())
-                                .avatar(dto.getAvatar())
-                                .introduction(dto.getIntroduction())
-                                .nickname(dto.getNickName()).build())
-                .toList();
-
+    public PageResponse<FindFollowingUserRspVO> findFollowingList(FindFollowingListReqVO request) {
+        Long viewer = LoginUserContextHolder.getUserId();
+        int page = Math.max(1, request.getPageNo());
+        long total = db.queryForObject("""
+                SELECT COUNT(*) FROM t_following f JOIN t_user u ON u.id=f.following_user_id
+                WHERE f.user_id=? AND u.status=0 AND u.is_deleted=0
+                """, Long.class, request.getUserId());
+        var rows = db.query("""
+                SELECT u.id,u.nickname,u.avatar,u.introduction,
+                       EXISTS(SELECT 1 FROM t_following v WHERE v.user_id=? AND v.following_user_id=u.id) AS followed
+                FROM t_following f JOIN t_user u ON u.id=f.following_user_id
+                WHERE f.user_id=? AND u.status=0 AND u.is_deleted=0
+                ORDER BY f.create_time DESC,f.id DESC LIMIT 10 OFFSET ?
+                """, (rs, i) -> FindFollowingUserRspVO.builder()
+                .userId(rs.getLong("id")).nickname(rs.getString("nickname")).avatar(rs.getString("avatar"))
+                .introduction(rs.getString("introduction")).following(rs.getBoolean("followed")).build(),
+                viewer, request.getUserId(), PageResponse.getOffset(page, 10));
+        return PageResponse.success(rows, page, total);
     }
 
     @Override
-    public PageResponse<FindFansUserRspVO> findFansList(FindFansListReqVO findFansListReqVO) {
-
-        Long userId = findFansListReqVO.getUserId();
-
-        Integer pageNo = findFansListReqVO.getPageNo();
-
-        String fanListRedisKey = RedisKeyConstant.buildUserFansKey(userId);
-
-        Long total = redisTemplate.opsForZSet().zCard(fanListRedisKey);
-        Preconditions.checkArgument(Objects.nonNull(total),"redisZCARD查询异常！");
-        //一页十条
-        Long limit = 10L;
-        // 返参
-        List<FindFansUserRspVO> findFansUserRspVOS = null;
-        if(total>0)
-        {
-            //意味着有缓存
-            //计算缓存中的数据有多少页
-            Long totalPage = PageResponse.getTotalPage(total,limit);
-            //页数不够就直接返回
-            if(pageNo>totalPage) return PageResponse.success(null,pageNo,total);
-            //如果页数足够，就查询出来然后查库返回
-            Set<Object> fanIds = redisTemplate.opsForZSet()
-                    .reverseRangeByScore(fanListRedisKey, Double.NEGATIVE_INFINITY, Double.NEGATIVE_INFINITY);
-            if(CollUtil.isNotEmpty(fanIds))
-            {
-                List<Long> userIds = fanIds.stream().map(obj->Long.valueOf(obj.toString())).toList();
-                //查库并转为VO
-                findFansUserRspVOS = rpcUserServiceAndCountServiceAndDTO2VO(userIds, findFansUserRspVOS);
-            }
-
-        }
-        else {
-            //没有缓存
-            //先查记录总量，如果记录总量的页数也不够查询的页数
-
-            total = fansDOMapper.selectCountByUserId(userId);
-            long  totalPage = PageResponse.getTotalPage(total,limit);
-            if(totalPage<pageNo) return PageResponse.success(null,pageNo,totalPage);
-            long offset = PageResponse.getOffset(pageNo,limit);
-            List<FansDO> fansDOS = fansDOMapper.selectPageListByUserId(userId, offset, limit);
-
-            if(CollUtil.isNotEmpty(fansDOS))
-            {
-                List<Long> userIds = fansDOS.stream().map(FansDO::getFansUserId).toList();
-                findFansUserRspVOS = rpcUserServiceAndCountServiceAndDTO2VO(userIds,findFansUserRspVOS);
-                taskExecutor.submit(()->syncFanList2Redis(userId));
-
-            }
-        }
-        return PageResponse.success(findFansUserRspVOS,pageNo,total);
-    }
-
-    /**
-     * 将用户的粉丝数据批量加载到redis中
-     * @param userId
-     */
-    private void syncFanList2Redis(Long userId) {
-
-        List<FansDO> fansDOS = fansDOMapper.select5000FansByUserId(userId);
-        String key = RedisKeyConstant.buildUserFansKey(userId);
-        if(CollUtil.isNotEmpty(fansDOS))
-        {
-            long ts = 60*24*60+RandomUtil.randomInt(60*24*60);
-            Object[] args = buildFansZsetLuaArgs(fansDOS,ts);
-            DefaultRedisScript<Long> script = new DefaultRedisScript<>();
-            script.setResultType(Long.class);
-            script.setScriptSource(new ResourceScriptSource(
-                    new ClassPathResource("/lua/follow_batch_add_and_expire.lua")));
-            redisTemplate.execute(script,Collections.singletonList(key),args);
-        }
-
-    }
-
-    private Object[] buildFansZsetLuaArgs(List<FansDO> fansDOS,Long ts) {
-        int n = 2*fansDOS.size()+1;
-        Object[] args = new Object[n];
-        int idx = 0;
-        for (FansDO f : fansDOS) {
-            args[idx] = DateUtil.LocalDateTime2Timestamp(f.getCreateTime());
-            args[idx+1] = f.getFansUserId();
-            idx += 2;
-        }
-        args[n - 1] = ts;
-        return args;
-    }
-
-    private List<FindFansUserRspVO> rpcUserServiceAndCountServiceAndDTO2VO(List<Long> userIds, List<FindFansUserRspVO> findFansUserRspVOS) {
-
-        // RPC: 批量查询用户信息
-        List<FindUserByIdRespDTO> findUserByIdRspDTOS = userRpcService.findUserByIds(userIds);
-
-        // TODO RPC: 批量查询用户的计数数据（笔记总数、粉丝总数）
-
-        // 若不为空，DTO 转 VO
-        if (CollUtil.isNotEmpty(findUserByIdRspDTOS)) {
-            findFansUserRspVOS = findUserByIdRspDTOS.stream()
-                    .map(dto -> FindFansUserRspVO.builder()
-                            .userId(dto.getId())
-                            .avatar(dto.getAvatar())
-                            .nickname(dto.getNickName())
-                            .noteTotal(0L) // TODO: 这块的数据暂无，后续补充
-                            .fansTotal(0L) // TODO: 这块的数据暂无，后续补充
-                            .build())
-                    .toList();
-        }
-        return findFansUserRspVOS;
-
+    public PageResponse<FindFansUserRspVO> findFansList(FindFansListReqVO request) {
+        Long viewer = LoginUserContextHolder.getUserId();
+        int page = Math.max(1, request.getPageNo());
+        long total = db.queryForObject("""
+                SELECT COUNT(*) FROM t_fans f JOIN t_user u ON u.id=f.fans_user_id
+                WHERE f.user_id=? AND u.status=0 AND u.is_deleted=0
+                """, Long.class, request.getUserId());
+        var rows = db.query("""
+                SELECT u.id,u.nickname,u.avatar,
+                       EXISTS(SELECT 1 FROM t_following v WHERE v.user_id=? AND v.following_user_id=u.id) AS followed,
+                       (SELECT COUNT(*) FROM t_fans x WHERE x.user_id=u.id) AS fans,
+                       (SELECT COUNT(*) FROM t_note n WHERE n.creator_id=u.id AND n.status=1 AND n.visible=0) AS notes
+                FROM t_fans f JOIN t_user u ON u.id=f.fans_user_id
+                WHERE f.user_id=? AND u.status=0 AND u.is_deleted=0
+                ORDER BY f.create_time DESC,f.id DESC LIMIT 10 OFFSET ?
+                """, (rs, i) -> FindFansUserRspVO.builder()
+                .userId(rs.getLong("id")).nickname(rs.getString("nickname")).avatar(rs.getString("avatar"))
+                .fansTotal(rs.getLong("fans")).noteTotal(rs.getLong("notes")).following(rs.getBoolean("followed")).build(),
+                viewer, request.getUserId(), PageResponse.getOffset(page, 10));
+        return PageResponse.success(rows, page, total);
     }
 }

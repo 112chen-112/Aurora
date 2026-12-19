@@ -18,6 +18,7 @@ public enum ResponseCodeEnum implements BaseExceptionInterface {
 
     PARENT_COMMENT_NOT_FOUND("COMMENT-20000", "此父评论不存在"),
     COMMENT_ALREADY_LIKED("COMMENT-20001", "评论已经点赞过 "),
+    COMMENT_CANT_OPERATE("COMMENT-20004", "只能删除自己发表的评论"),
     COMMENT_NOT_LIKED("COMMENT-20003", "您未点赞该评论，无法取消点赞"),
     ;
 

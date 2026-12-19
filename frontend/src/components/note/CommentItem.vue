@@ -76,6 +76,16 @@
           </svg>
           <span>回复</span>
         </div>
+        <button v-if="user.token && user.profile.userId && String(comment.userId) === String(user.profile.userId)"
+          class="ml-2 text-gray-500 hover:text-[#d32841]" @click="confirming = true">删除评论</button>
+      </div>
+
+      <div v-if="confirming" role="alert" class="mt-2 rounded-lg bg-gray-50 p-3 text-sm">
+        删除这条评论也会删除它的所有回复。确定删除吗？
+        <div class="mt-2 flex justify-end gap-4">
+          <button :disabled="deleting" @click="confirming = false">取消</button>
+          <button :disabled="deleting" class="text-[#cd2541]" @click="requestDelete">确认删除评论</button>
+        </div>
       </div>
 
       <!-- 子评论区域 -->
@@ -88,6 +98,7 @@
               :key="childComment.commentId"
               :comment="childComment"
               :is-reply="true"
+              @delete="$emit('delete', $event)"
               @reply="$emit('reply', $event)"
               @like="$emit('like', $event)"
             />
@@ -111,6 +122,7 @@
 
 <script setup>
 import { ref } from 'vue'
+import { useUserStore } from '@/stores/user'
 import defaultAvatar from '@/assets/avatar.png'
 import ImagePreview from '@/components/common/ImagePreview.vue'
 
@@ -130,7 +142,16 @@ const showPreview = ref(false)
 const isLiked = ref(false)
 const pending = ref(false)
 
-const emit = defineEmits(['reply', 'expand-replies', 'like'])
+const emit = defineEmits(['reply', 'expand-replies', 'like', 'delete'])
+const user = useUserStore()
+const confirming = ref(false)
+const deleting = ref(false)
+
+function requestDelete() {
+  if (deleting.value) return
+  deleting.value = true
+  emit('delete', { id: props.comment.commentId, done() { deleting.value = false } })
+}
 
 const toggleLike = () => {
   if (pending.value) return

@@ -1,5 +1,6 @@
 package com.quanxiaoha.xiaohahsu.kv.biz.service.Impl;
 
+import com.quanxiaoha.xiaohashu.kv.dto.req.DeleteCommentContentReqDTO;
 import cn.hutool.core.collection.CollUtil;
 import com.google.common.collect.Lists;
 import com.quanxiaoha.framework.common.response.Response;
@@ -81,5 +82,16 @@ public class CommentContentServiceImpl implements CommentContentService {
             });
         }
         return Response.success(r);
+    }
+
+    @Override
+    public Response<?> deleteCommentContent(DeleteCommentContentReqDTO request) {
+        var key = CommentContentPrimaryKey.builder()
+                .noteId(request.noteId())
+                .yearMonth(request.yearMonth())
+                .contentId(UUID.fromString(request.contentId()))
+                .build();
+        commentContentRepository.deleteById(key);
+        return Response.success();
     }
 }

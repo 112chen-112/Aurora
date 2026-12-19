@@ -28,6 +28,12 @@ public class RelationController {
                 follow(followUserReqVO);
     }
 
+    @PostMapping("/unfollow")
+    @ApiOperationLog(description = "取消关注")
+    public Response<?> unfollow(@Validated @RequestBody UnfollowUserReqVO request) {
+        return relationService.unfollow(request);
+    }
+
     @PostMapping("/following/list")
     @ApiOperationLog(description = "查询用户关注列表")
     public PageResponse<FindFollowingUserRspVO> findFollowingList(@Validated @RequestBody FindFollowingListReqVO findFollowingListReqVO) {

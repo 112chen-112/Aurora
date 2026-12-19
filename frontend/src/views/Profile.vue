@@ -20,12 +20,7 @@
                   <h1 class="user-nickname">{{ profile.nickname }}</h1>
                   <!-- 右侧按钮组 -->
                   <div class="flex items-center gap-3">
-                    <button 
-                    v-if="!userStore.token || userStore.profile.userId !== profile.userId"
-                    @click="handleFollow"
-                    class="bg-[#ff2e4d] text-white rounded-full font-bold w-[96px] h-[40px] cursor-pointer">
-                      关注
-                    </button>
+                    <FollowButton :user-id="profile.userId" :following="profile.following" @changed="onFollowChanged" />
                     <!-- 编辑按钮和下拉菜单 -->
                     <div class="relative">
                       <button 
@@ -54,7 +49,7 @@
                           class="absolute right-0 mt-2 w-[140px] bg-white rounded-lg shadow-lg p-1 z-50 border border-gray-100"
                         >
                           <button 
-                            v-if="!userStore.token || userStore.profile.userId === profile.userId"
+                            v-if="userStore.token && userStore.profile.userId === profile.userId"
                             class="w-full px-4 py-2 text-left text-gray-600 hover:text-gray-800 
                             hover:bg-gray-50 flex items-center rounded-lg cursor-pointer"
                             @click="editProfile"
@@ -93,7 +88,7 @@
               <!-- 性别年龄地区 -->
               <div class="flex items-center mt-[16px] text-[12px]">
                 <span class="user-tag">
-                  <svg v-if="userStore.profile.sex === 0" t="1740127656798" class="icon w-3 h-2.5 text-[#ff2442]" viewBox="0 0 1024 1024" version="1.1" xmlns="http://www.w3.org/2000/svg" p-id="9302" width="200" height="200"><path d="M512 93.090909c130.327273 0 232.727273 102.4 232.727273 232.727273s-102.4 232.727273-232.727273 232.727273-232.727273-102.4-232.727273-232.727273 102.4-232.727273 232.727273-232.727273m-46.545455 553.890909v97.745455h-186.181818c-27.927273 0-46.545455 18.618182-46.545454 46.545454s18.618182 46.545455 46.545454 46.545455h186.181818v139.636363c0 23.272727 23.272727 46.545455 46.545455 46.545455 27.927273 0 46.545455-23.272727 46.545455-46.545455v-139.636363h186.181818c27.927273 0 46.545455-18.618182 46.545454-46.545455s-18.618182-46.545455-46.545454-46.545454h-186.181818v-97.745455c176.872727-27.927273 302.545455-190.836364 274.618181-367.709091-27.927273-176.872727-190.836364-302.545455-367.709091-274.618182-176.872727 27.927273-302.545455 190.836364-274.618181 367.709091 18.618182 144.290909 130.327273 256 274.618181 274.618182" fill="#F8355C" p-id="9303"></path></svg>
+                  <svg v-if="profile.sex === 0" t="1740127656798" class="icon w-3 h-2.5 text-[#ff2442]" viewBox="0 0 1024 1024" version="1.1" xmlns="http://www.w3.org/2000/svg" p-id="9302" width="200" height="200"><path d="M512 93.090909c130.327273 0 232.727273 102.4 232.727273 232.727273s-102.4 232.727273-232.727273 232.727273-232.727273-102.4-232.727273-232.727273 102.4-232.727273 232.727273-232.727273m-46.545455 553.890909v97.745455h-186.181818c-27.927273 0-46.545455 18.618182-46.545454 46.545454s18.618182 46.545455 46.545454 46.545455h186.181818v139.636363c0 23.272727 23.272727 46.545455 46.545455 46.545455 27.927273 0 46.545455-23.272727 46.545455-46.545455v-139.636363h186.181818c27.927273 0 46.545455-18.618182 46.545454-46.545455s-18.618182-46.545455-46.545454-46.545454h-186.181818v-97.745455c176.872727-27.927273 302.545455-190.836364 274.618181-367.709091-27.927273-176.872727-190.836364-302.545455-367.709091-274.618182-176.872727 27.927273-302.545455 190.836364-274.618181 367.709091 18.618182 144.290909 130.327273 256 274.618181 274.618182" fill="#F8355C" p-id="9303"></path></svg>
                   <svg v-else t="1740547397483" class="icon w-3 h-2.5 text-[#ff2442]" viewBox="0 0 1024 1024" version="1.1" xmlns="http://www.w3.org/2000/svg" p-id="13790" width="200" height="200"><path d="M914.285714 0 658.285714 0l0 109.714286 178.428343 0-160.393143 160.393143C605.429029 215.606857 516.928 182.857143 420.571429 182.857143 188.286171 182.857143 0 371.143314 0 603.428571s188.286171 420.571429 420.571429 420.571429 420.571429-188.286171 420.571429-420.571429c0-96.356571-32.749714-184.8576-87.250286-255.749486L914.285714 187.285943 914.285714 365.714286l109.714286 0L1024 109.714286 1024 0 914.285714 0zM420.571429 914.285714c-171.392 0-310.857143-139.465143-310.857143-310.857143s139.465143-310.857143 310.857143-310.857143 310.857143 139.465143 310.857143 310.857143S591.963429 914.285714 420.571429 914.285714z" fill="#F69661" p-id="13791"></path></svg>
                   {{ profile.age || 0 }}岁
                 </span>
@@ -249,8 +244,7 @@ import EditProfileModal from '@/components/profile/EditProfileModal.vue'
 import { getProfileNotePageList } from '@/api/note'
 import { useRoute } from 'vue-router'
 import NoteDetailModal from '@/components/note/NoteDetailModal.vue'
-import { followUser } from '@/api/relation'
-import { message } from '@/utils/message'
+import FollowButton from '@/components/user/FollowButton.vue'
 
 const userStore = useUserStore()
 const route = useRoute()
@@ -498,19 +492,9 @@ const handleProfileUpdated = (updatedProfile) => {
   })
 }
 
-const handleFollow = () => {
-  console.log(`关注用户: ${profile.value.userId}`)
-  if (!isLoggedIn.value) {
-    showLoginModal.value = true
-    return
-  }
-  followUser(profile.value.userId).then(res => {
-    if (!res.success) {
-      message.show(res.message)
-      return
-    }
-    message.show('关注成功')
-  })
+function onFollowChanged(following) {
+  profile.value.following = following
+  profile.value.fansTotal = Math.max(0, Number(profile.value.fansTotal || 0) + (following ? 1 : -1))
 }
 
 // 监听路由参数变化，当用户ID变化时重新加载数据
