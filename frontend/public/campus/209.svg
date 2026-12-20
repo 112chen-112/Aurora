@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 480 560" width="480" height="560" role="img">
+  <title>读书会的十二月书单</title>
+  <rect width="480" height="560" fill="#623d6b"/>
+  <circle cx="300" cy="255" r="164" fill="#e49773"/>
+  <path d="M0 427L480 345V560H0Z" fill="#382b4c"/>
+  <g transform="rotate(-8 207 360)">
+    <rect x="69" y="400" width="353" height="71" rx="9" fill="#ce6259"/>
+    <path d="M99 411h323v49H99Q75 437 99 411" fill="#ffefcd"/>
+    <path d="M108 428H422M108 444H422" stroke="#cfad93" stroke-width="4"/>
+    <path d="M268 412h35v80l-18-14-17 14z" fill="#51968d"/>
+    <rect x="36" y="344" width="330" height="58" rx="8" fill="#619e99"/>
+    <path d="M36 354h303q16 20 0 38H36z" fill="#fff1d4"/>
+  </g>
+  <path d="M242 344Q158 300 46 304l-19-135q125-10 207 59 74-81 192-78l17 138q-103-4-201 56" fill="#ae534e"/>
+  <path d="M241 334Q170 279 62 288L42 146q111-9 193 75 63-81 170-94l18 148q-89-3-182 59" fill="#fff4d8"/>
+  <path d="M235 221l6 113 15-30 14-117z" fill="#e8cbaf"/>
+  <g fill="none" stroke="#ad846f" stroke-width="5" stroke-linecap="round">
+    <path d="M80 188q69 2 120 41M84 214q55 1 104 30M89 240q54 2 94 23M282 213q42-33 97-43M286 239q37-28 96-38M292 263q27-22 65-26"/>
+  </g>
+  <text x="40" y="66" fill="#ffedc4" font-size="21" letter-spacing="4" font-family="sans-serif">AURORA / 09</text>
+</svg>

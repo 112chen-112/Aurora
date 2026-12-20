@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 480 560" width="480" height="560" role="img">
+  <title>从图书馆走到湖心亭</title>
+  <rect width="480" height="560" fill="#c1e2cc"/>
+  <path d="M0 119l175 61 37 94L0 396zm337-119h143v201l-173-67zM0 427l244-63 63 196H0z" fill="#94c6a4"/>
+  <path d="M115 560c29-89 249-125 181-224-35-56-105-129-16-153 91-25 91 97 200 58v319" fill="#63aabe"/>
+  <g stroke="#fff7de" fill="none" stroke-width="21">
+    <path d="M-40 283L359 55 510 123M65 70l153 250-124 130 49 128M90 450l181 40L448 387"/>
+  </g>
+  <path d="M104 168l72 115-80 89 80 46 143-36 47-73" stroke="#c84c38" stroke-width="9" stroke-dasharray="12 12" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
+  <g fill="#245b52">
+    <path d="M38 136l66-39 66 39zm6 58h120v10H44z"/>
+    <path d="M60 143v46m29-46v46m30-46v46m29-46v46" stroke="#245b52" stroke-width="12"/>
+  </g>
+  <path d="M314 278H426v8H314zm14-59h8v59h-8zm76 0h8v59h-8z" fill="#783e39"/>
+  <path d="M370 159q12 43 70 49-25 27-70 20-40 7-70-20 55-6 70-49" fill="#bb4836"/>
+  <circle cx="364" cy="311" r="12" fill="#c84c38" stroke="#fff7de" stroke-width="5"/>
+  <text x="35" y="520" font-family="sans-serif" font-size="26" font-weight="bold" fill="#173f43">LAKE WALK</text>
+  <text x="40" y="66" fill="#203a45" font-size="21" letter-spacing="4" font-family="sans-serif">AURORA / 10</text>
+</svg>

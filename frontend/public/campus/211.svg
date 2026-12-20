@@ -1,0 +1,26 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 480 560" width="480" height="560" role="img">
+  <title>选课系统的 E-R 图怎么画</title>
+  <defs>
+    <pattern id="grid" width="24" height="24" patternUnits="userSpaceOnUse">
+      <path d="M0 24V0H24" fill="none" stroke="#36588c" stroke-width="1.5"/>
+    </pattern>
+  </defs>
+  <rect width="480" height="560" fill="#19376b"/>
+  <rect width="480" height="560" fill="url(#grid)"/>
+  <text x="40" y="156" font-size="70" font-weight="bold" font-family="sans-serif" fill="#faf4df">E–R</text>
+  <text x="432" y="154" text-anchor="end" font-size="20" letter-spacing="3" font-family="sans-serif" fill="#88ddd6">MODEL</text>
+  <g stroke="#f5edcf" stroke-width="3" fill="none">
+    <path d="M124 313H356M240 262v-41m0 143v70"/>
+    <ellipse cx="240" cy="205" rx="73" ry="29"/><ellipse cx="240" cy="463" rx="60" ry="29"/>
+  </g>
+  <g fill="#88ddd6">
+    <rect x="22" y="280" width="102" height="66" rx="2"/><rect x="356" y="280" width="102" height="66" rx="2"/>
+  </g>
+  <path d="M240 258l75 55-75 55-75-55z" fill="#fbad63"/>
+  <g font-family="Microsoft YaHei,sans-serif" font-size="24" text-anchor="middle" fill="#192f57" font-weight="bold">
+    <text x="73" y="322">学生</text><text x="240" y="322">选课</text><text x="407" y="322">课程</text>
+    <g fill="#fff4d8" font-size="20" font-weight="normal"><text x="240" y="212">选课时间</text><text x="240" y="471">成绩</text>
+      <text x="144" y="301">M</text><text x="335" y="301">N</text></g>
+  </g>
+  <text x="40" y="66" fill="#ffedc4" font-size="21" letter-spacing="4" font-family="sans-serif">AURORA / 11</text>
+</svg>

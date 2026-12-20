@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 480 560" width="480" height="560" role="img">
+  <title>两张表，三种连接</title>
+  <rect width="480" height="560" fill="#f9f1da"/>
+  <g fill="none" stroke="#e4d8bf" stroke-width="1.5">
+    <path d="M40 104H440M40 214H440M40 324H440M40 434H440M40 524H440"/>
+    <path d="M60 104V524M244 104V524M420 104V524"/>
+  </g>
+  <g font-family="monospace" fill="#263858" font-weight="bold">
+    <text x="38" y="184" font-size="74">SQL JOIN</text>
+    <text x="52" y="484" font-size="20">A</text><text x="414" y="484" font-size="20">B</text>
+    <text x="240" y="484" font-size="21" text-anchor="middle">A.id = B.id</text>
+  </g>
+  <circle cx="169" cy="324" r="112" fill="#f37850"/>
+  <circle cx="311" cy="324" r="112" fill="#63b7b0"/>
+  <path d="M240 237.4a112 112 0 0 1 0 173.2 112 112 0 0 1 0-173.2" fill="#263858"/>
+  <g fill="#fff4dc"><circle cx="240" cy="287" r="6"/><circle cx="240" cy="324" r="6"/><circle cx="240" cy="361" r="6"/></g>
+  <text x="40" y="66" fill="#203a45" font-size="21" letter-spacing="4" font-family="sans-serif">AURORA / 07</text>
+</svg>

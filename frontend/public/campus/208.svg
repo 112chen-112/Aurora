@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 480 560" width="480" height="560" role="img">
+  <title>梧桐路的冬日配色</title>
+  <rect width="480" height="560" fill="#f7ebd0"/>
+  <rect x="40" y="112" width="400" height="190" fill="#97b2bd"/>
+  <path d="M40 261l102-61 130 63 86-52 82 40v147H40Z" fill="#ae593c"/>
+  <path d="M32 267l110-67 130 63 86-52 90 42" stroke="#733c2e" stroke-width="14" fill="none"/>
+  <g fill="#493e40"><path d="M82 292h34v57H82zm61 0h34v57h-34zm61 0h34v57h-34zm108 0h34v57h-34zm61 0h34v57h-34z"/></g>
+  <path d="M318 398c18-183-78-202-136-251m134 146q10-85 83-137" stroke="#443a3f" stroke-width="14" fill="none"/>
+  <g fill="#dda140"><circle cx="153" cy="160" r="62"/><circle cx="227" cy="185" r="57"/><circle cx="365" cy="163" r="66"/></g>
+  <g fill="#efbd5c"><circle cx="208" cy="141" r="42"/><circle cx="411" cy="134" r="35"/></g>
+  <rect x="40" y="428" width="124" height="59" fill="#dda140"/><rect x="178" y="428" width="124" height="59" fill="#ae593c"/><rect x="316" y="428" width="124" height="59" fill="#97b2bd"/>
+  <g font-family="monospace" font-size="17" fill="#47383b"><text x="40" y="514">#DDA140</text><text x="178" y="514">#AE593C</text><text x="316" y="514">#97B2BD</text></g>
+  <text x="40" y="66" fill="#203a45" font-size="21" letter-spacing="4" font-family="sans-serif">AURORA / 08</text>
+</svg>

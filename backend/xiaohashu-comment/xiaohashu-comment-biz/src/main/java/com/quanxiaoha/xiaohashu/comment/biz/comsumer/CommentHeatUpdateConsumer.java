@@ -86,9 +86,9 @@ public class CommentHeatUpdateConsumer implements RocketMQListener<String> {
             if (commentDO.getLevel() != 1) return; // 热榜只展示一级评论
             Long commentId = commentDO.getId();
             Long likeTotal = commentDO.getLikeTotal();
-            Long replyTotal = commentDO.getChildCommentTotal();
+            Long childCount = commentDO.getChildCommentTotal();
 
-            BigDecimal heat = HeatCalculator.calculateHeat(likeTotal,replyTotal);
+            BigDecimal heat = HeatCalculator.calculateHeat(likeTotal, childCount);
 
             ids.add(commentId);
             commentHeatBOS.add(CommentHeatBO.builder()

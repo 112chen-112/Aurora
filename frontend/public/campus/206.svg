@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 480 560" width="480" height="560" role="img">
+  <title>周三夜跑，操场见</title>
+  <rect width="480" height="560" fill="#133d52"/>
+  <circle cx="339" cy="149" r="71" fill="#f7bd62"/>
+  <path d="M0 206h39v-52h41v39h42v-20h54v38h68v-31h44v27h69v-55h47v38h76v110H0z" fill="#215569"/>
+  <path d="M0 230h480v330H0z" fill="#509787"/>
+  <g fill="none" stroke="#ffdfb5" stroke-width="3">
+    <path d="M-28 608C634 391 519 253 181 253H-48" stroke="#e55f43" stroke-width="138"/>
+    <path d="M-28 608C634 391 519 253 181 253H-48"/>
+    <path d="M-66 590C551 390 506 231 181 231H-48"/>
+    <path d="M-100 575C494 369 480 208 181 208H-48"/>
+    <path d="M28 614C689 380 538 275 181 275H-48"/>
+    <path d="M100 616C768 378 544 298 181 298H-48"/>
+  </g>
+  <path d="M112 360v-92" stroke="#ffeaca" stroke-width="6"/>
+  <path d="M115 268l78 23-78 24z" fill="#ffbb52"/>
+  <g fill="#fff0d4" font-family="sans-serif" font-weight="700">
+    <text x="36" y="455" font-size="43">WED</text>
+    <text x="34" y="513" font-size="64">19:00</text>
+  </g>
+  <text x="40" y="66" fill="#ffedc4" font-size="21" letter-spacing="4" font-family="sans-serif">AURORA / 06</text>
+</svg>

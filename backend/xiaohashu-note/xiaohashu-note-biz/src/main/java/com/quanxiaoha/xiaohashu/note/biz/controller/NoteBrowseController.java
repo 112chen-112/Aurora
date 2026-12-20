@@ -97,9 +97,8 @@ public class NoteBrowseController {
     @PostMapping("/analytics/overview")
     public Response<?> overview() {
         var topics = db.queryForList("""
-                SELECT t.name,COUNT(v.note_id) AS total FROM t_topic t
-                LEFT JOIN t_note_topic_rel r ON r.topic_id=t.id LEFT JOIN v_note_interactions v ON v.note_id=r.note_id
-                WHERE t.is_deleted=0 GROUP BY t.id,t.name ORDER BY total DESC,t.id LIMIT 10
+                SELECT name, public_notes AS total FROM v_topic_distribution
+                ORDER BY public_notes DESC, topic_id LIMIT 10
                 """);
         var totals = db.queryForMap("""
                 SELECT COUNT(*) AS notes,COALESCE(SUM(likes),0) AS likes,COALESCE(SUM(collections),0) AS collections,

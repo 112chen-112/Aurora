@@ -1,25 +1,16 @@
 package com.quanxiaoha.xiaohashu.comment.biz.util;
+
 import java.math.BigDecimal;
-import java.math.RoundingMode;
 
+public final class HeatCalculator {
+    private static final BigDecimal LIKE_WEIGHT = new BigDecimal("0.70");
+    private static final BigDecimal CHILD_WEIGHT = new BigDecimal("0.30");
 
-public class HeatCalculator {
+    private HeatCalculator() {}
 
-    private static final double LIKE_WEIGHT = 0.7;
-    private static final double REPLY_WEIGHT = 0.3;
-
-    public static BigDecimal calculateHeat(long likeCount,long replyCount)
-    {
-        BigDecimal likeWeight = new BigDecimal(LIKE_WEIGHT);
-        BigDecimal replyWeight = new BigDecimal(REPLY_WEIGHT);
-
-
-        BigDecimal likeCountBD = new BigDecimal(likeCount);
-        BigDecimal replyCountBD = new BigDecimal(replyCount);
-        BigDecimal heat =likeCountBD.multiply(likeWeight).add(replyCountBD.multiply(replyWeight));
-
-        return heat.setScale(2,RoundingMode.HALF_UP);
-
+    // 只有一级评论计算热度。所有子评论都计入，包括回复下的回复。
+    public static BigDecimal calculateHeat(long likeCount, long childCommentCount) {
+        return LIKE_WEIGHT.multiply(BigDecimal.valueOf(likeCount))
+                .add(CHILD_WEIGHT.multiply(BigDecimal.valueOf(childCommentCount)));
     }
-
 }

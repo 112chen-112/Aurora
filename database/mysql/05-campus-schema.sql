@@ -17,7 +17,7 @@ ALTER TABLE t_note
   ADD CONSTRAINT fk_note_topic FOREIGN KEY (topic_id) REFERENCES t_topic(id),
   ADD CONSTRAINT fk_note_channel FOREIGN KEY (channel_id) REFERENCES t_channel(id);
 
--- 频道是发布归属，话题可跨频道。topic_id/topic_name 是旧搜索索引使用的首话题快照。
+-- 频道是发布归属，话题可跨频道。topic_id/topic_name 是兼容旧接口的首话题快照，统计与搜索均以关联表为准。
 CREATE TABLE t_note_topic_rel (
   note_id BIGINT UNSIGNED NOT NULL,
   topic_id BIGINT UNSIGNED NOT NULL,
@@ -81,3 +81,12 @@ LEFT JOIN (SELECT note_id,COUNT(*) cnt FROM t_note_like WHERE status=1 GROUP BY 
 LEFT JOIN (SELECT note_id,COUNT(*) cnt FROM t_note_collection WHERE status=1 GROUP BY note_id) f ON f.note_id=n.id
 LEFT JOIN (SELECT note_id,COUNT(*) cnt FROM t_comment GROUP BY note_id) c ON c.note_id=n.id
 WHERE n.status=1 AND n.visible=0 AND u.status=0 AND u.is_deleted=0;
+
+-- 应用与报告共用同一个统计定义。旧版课程库升级时只需单独执行本条建视图语句。
+CREATE OR REPLACE VIEW v_topic_distribution AS
+SELECT t.id AS topic_id, t.name, COUNT(v.note_id) AS public_notes
+FROM t_topic t
+LEFT JOIN t_note_topic_rel r ON r.topic_id = t.id
+LEFT JOIN v_note_interactions v ON v.note_id = r.note_id
+WHERE t.is_deleted = 0
+GROUP BY t.id, t.name;

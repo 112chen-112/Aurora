@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="100" height="100" viewBox="0 0 100 100" role="img">
+  <title>白露</title>
+  <rect width="100" height="100" fill="#a9b8ed"/>
+  <rect width="74" height="48" x="13" y="28" rx="8" fill="#344372"/><path fill="#344372" d="M29 31l8-13h26l8 13z"/><circle cx="50" cy="52" r="18" stroke="#ffefcc" stroke-width="5" fill="#5a82ac"/><circle cx="55" cy="47" r="6" fill="#fff4d6"/><circle cx="76" cy="38" r="4" fill="#fa917d"/>
+</svg>

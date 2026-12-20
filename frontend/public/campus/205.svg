@@ -1,0 +1,30 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 480 560" width="480" height="560" role="img">
+  <title>摄影社的第一张星轨</title>
+  <defs>
+    <linearGradient id="night" x2="0" y2="1">
+      <stop stop-color="#121a40"/><stop offset=".68" stop-color="#325c88"/><stop offset="1" stop-color="#ed9380"/>
+    </linearGradient>
+  </defs>
+  <rect width="480" height="560" fill="url(#night)"/>
+  <g fill="none" transform="translate(310 220) rotate(-31)" stroke-linecap="round">
+    <circle r="44" stroke="#f6ebc2" stroke-width="3" stroke-dasharray="90 13 34 38 12 101"/>
+    <circle r="72" stroke="#b2d8ff" stroke-width="1.5" stroke-dasharray="90 60 15 15 55 70"/>
+    <circle r="101" stroke="#e5effa" stroke-width="4" stroke-dasharray="128 117 16 22 162 43"/>
+    <circle r="124" stroke="#96cbe8" stroke-width="1.5" stroke-dasharray="30 12 113 78"/>
+    <circle r="148" stroke="#ffe0ac" stroke-width="2.5" stroke-dasharray="155 36 102 50 19 81"/>
+    <circle r="176" stroke="#a2daef" stroke-width="5" stroke-dasharray="140 75 135 85"/>
+    <circle r="199" stroke="#a2daef" stroke-width="1.6" stroke-dasharray="410 278"/>
+    <circle r="233" stroke="#fff1de" stroke-width="2" stroke-dasharray="78 43 186 111"/>
+  </g>
+  <path d="M310 203l4 13 13 4-13 4-4 13-4-13-13-4 13-4z" fill="#fff8cf"/>
+  <path d="M0 397l96-64 115 78 126-65 143 45v169H0z" fill="#244468"/>
+  <path d="M0 402l165 46 98-24 128-49 89 20v165H0z" fill="#131f3a"/>
+  <g stroke="#081326" stroke-width="9" stroke-linecap="round">
+    <path d="M139 353L72 511m67-158 65 157m-65-157v152"/>
+    <g transform="translate(136 330) rotate(-26)" fill="#101831">
+      <rect x="-43" y="-23" width="63" height="47" rx="6"/><path d="M21-12h19l18-10v44L40 12H21z"/>
+      <circle cx="-26" cy="-7" r="5" stroke="none" fill="#ffb76b"/>
+    </g>
+  </g>
+  <text x="40" y="66" fill="#ffedc4" font-size="21" letter-spacing="4" font-family="sans-serif">AURORA / 05</text>
+</svg>
