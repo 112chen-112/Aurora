@@ -1,23 +1,18 @@
 package com.quanxiaoha.xiaohashu.comment.biz.comsumer;
 
-import cn.hutool.core.collection.CollUtil;
 import com.alibaba.nacos.shaded.com.google.common.util.concurrent.RateLimiter;
 import com.google.common.collect.Lists;
-import com.google.common.collect.Maps;
 import com.quanxiaoha.framework.common.util.JsonUtil;
 import com.quanxiaoha.xiaohashu.comment.biz.constants.MQConstants;
 import com.quanxiaoha.xiaohashu.comment.biz.constants.RedisKeyConstants;
-import com.quanxiaoha.xiaohashu.comment.biz.domain.dataobject.CommentDO;
-import com.quanxiaoha.xiaohashu.comment.biz.domain.mapper.CommentDOMapper;
 import com.quanxiaoha.xiaohashu.comment.biz.enums.CommentLevelEnum;
 import com.quanxiaoha.xiaohashu.comment.biz.model.bo.CommentBO;
 import com.quanxiaoha.xiaohashu.comment.biz.model.dto.CountPublishCommentMqDTO;
 import com.quanxiaoha.xiaohashu.comment.biz.model.dto.PublishCommentMqDTO;
-import com.quanxiaoha.xiaohashu.comment.biz.rpc.KeyValueRpcService;
+import com.quanxiaoha.xiaohashu.comment.biz.service.CommentBatchWriter;
 import jakarta.annotation.PreDestroy;
 import jakarta.annotation.Resource;
 import lombok.extern.slf4j.Slf4j;
-import org.apache.commons.lang3.StringUtils;
 import org.apache.rocketmq.client.consumer.DefaultMQPushConsumer;
 import org.apache.rocketmq.client.consumer.listener.ConsumeConcurrentlyStatus;
 import org.apache.rocketmq.client.consumer.listener.MessageListenerConcurrently;
@@ -35,14 +30,11 @@ import org.springframework.data.redis.core.script.DefaultRedisScript;
 import org.springframework.messaging.support.MessageBuilder;
 import org.springframework.scripting.support.ResourceScriptSource;
 import org.springframework.stereotype.Component;
-import org.springframework.transaction.support.TransactionTemplate;
 
-import java.time.LocalDateTime;
 import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
-import java.util.UUID;
 import java.util.stream.Collectors;
 
 @Component
@@ -64,7 +56,7 @@ import java.util.stream.Collectors;
  * <p>- 评论树深度固定为两层：若回复目标本身是二层评论，当前评论仍挂载到其所属的一层父评论下。
  *
  * <p>事务边界：
- * <p>- MySQL 元数据写入与 KV 正文写入在同一个事务模板中执行，任一失败则整体回滚；
+ * <p>- MySQL 事务内调用 KV，失败会回滚关系行，已写入的正文由重试复用同一键；
  * <p>- Redis 热评同步和计数消息发送在事务成功后执行，避免缓存与主数据不一致。
  */
 public class Comment2DBConsumer {
@@ -77,10 +69,7 @@ public class Comment2DBConsumer {
     private final RateLimiter rateLimiter = RateLimiter.create(1000);
 
     @Resource
-    private KeyValueRpcService keyValueRpcService;
-
-    @Resource
-    private TransactionTemplate transactionTemplate;
+    private CommentBatchWriter writer;
 
     @Resource
     private RocketMQTemplate rocketMQTemplate;
@@ -102,7 +91,7 @@ public class Comment2DBConsumer {
      * 由 RocketMQ 负责后续重试。
      */
     @Bean
-    public DefaultMQPushConsumer mqPushConsumer(CommentDOMapper commentDOMapper) throws MQClientException {
+    public DefaultMQPushConsumer mqPushConsumer() throws MQClientException {
         String group = "xiaohashu_group_" + MQConstants.TOPIC_PUBLISH_COMMENT;
 
         consumer = new DefaultMQPushConsumer(group);
@@ -124,98 +113,9 @@ public class Comment2DBConsumer {
                     publishCommentMqDTOS.add(JsonUtil.parseObjects(msgJson, PublishCommentMqDTO.class));
                 });
 
-                // 先汇总本批次所有 replyCommentId，再一次性查询，避免逐条查库。
-                List<Long> replyCommentIds = publishCommentMqDTOS.stream()
-                        .filter(Objects::nonNull)
-                        .map(PublishCommentMqDTO::getReplyCommentId)
-                        .filter(Objects::nonNull)
-                        .toList();
-
-                List<CommentDO> replyCommentDOs = null;
-                //提取回复的评论的Id
-                if (CollUtil.isNotEmpty(replyCommentIds)) {
-                    replyCommentDOs = commentDOMapper.selectByCommentIds(replyCommentIds);
-                }
-
-                Map<Long, CommentDO> commentIdAndCommentDOMap = Maps.newHashMap();
-                if (CollUtil.isNotEmpty(replyCommentDOs)) {
-                    commentIdAndCommentDOMap = replyCommentDOs.stream()
-                            .collect(Collectors.toMap(CommentDO::getId, commentDO -> commentDO));
-                }
-
-                // 默认先按一层评论构造，后续若存在 replyCommentId 再修正为二层评论。
-                List<CommentBO> commentBOS = Lists.newArrayList();
-                for (PublishCommentMqDTO publishCommentMqDTO : publishCommentMqDTOS) {
-                    CommentBO commentBO = CommentBO.builder()
-                            .userId(publishCommentMqDTO.getCreatorId())
-                            .id(publishCommentMqDTO.getCommentId())
-                            .noteId(publishCommentMqDTO.getNoteId())
-                            .replyCommentId(0L)
-                            .isTop(false)
-                            .level(CommentLevelEnum.ONE.getCode())
-                            .createTime(LocalDateTime.now())
-                            .replyUserId(0L)
-                            .replyTotal(0L)
-                            .parentId(publishCommentMqDTO.getNoteId())
-                            .updateTime(LocalDateTime.now())
-                            .isContentEmpty(true)
-                            .likeTotal(0L)
-                            .imageUrl(StringUtils.isBlank(publishCommentMqDTO.getImageUrl()) ? "" : publishCommentMqDTO.getImageUrl())
-                            .build();
-
-                    String content = publishCommentMqDTO.getContent();
-                    if (StringUtils.isNotBlank(content)) {
-                        // 评论正文单独存储到 KV，数据库中只保留 contentUuid 等元信息。
-                        commentBO.setContentUuid(UUID.randomUUID().toString());
-                        commentBO.setIsContentEmpty(false);
-                        commentBO.setContent(content);
-                    }
-
-                    Long replyCommentId = publishCommentMqDTO.getReplyCommentId();
-                    if (Objects.nonNull(replyCommentId)) {
-                        // 当前评论属于回复评论，需要补齐被回复评论、父评论和被回复用户。
-                        CommentDO replyCommentDO = commentIdAndCommentDOMap.get(replyCommentId);
-                        if (Objects.nonNull(replyCommentDO)) {
-                            commentBO.setReplyCommentId(replyCommentId);
-                            commentBO.setLevel(CommentLevelEnum.TWO.getCode());
-                            commentBO.setReplyUserId(replyCommentDO.getUserId());
-                            commentBO.setParentId(replyCommentDO.getId());
-
-                            // 若回复目标本身是二层评论，当前评论仍然挂到它所属的一层父评论下，
-                            // 从而保证评论树最大深度固定为 2 层。
-                            if (Objects.equals(replyCommentDO.getLevel(), CommentLevelEnum.TWO.getCode())) {
-                                commentBO.setParentId(replyCommentDO.getParentId());
-                            }
-                        }
-                    }
-
-                    commentBOS.add(commentBO);
-                }
-
-                log.info("## Cleaned CommentBOS: {}", JsonUtil.toJsonString(commentBOS));
-
-                // 评论元数据落库与正文写入 KV 需要保持一致，因此放在同一个事务里执行。
-                Integer insertRows = transactionTemplate.execute(status -> {
-                    try {
-                        int count = commentDOMapper.batchInsert(commentBOS);
-
-                        List<CommentBO> contentComments = commentBOS.stream()
-                                .filter(commentBO -> Boolean.FALSE.equals(commentBO.getIsContentEmpty()))
-                                .toList();
-                        if (CollUtil.isNotEmpty(contentComments)) {
-                            keyValueRpcService.batchSaveCommentContent(contentComments);
-                        }
-
-                        return count;
-                    } catch (Exception e) {
-                        status.setRollbackOnly();
-                        log.error("", e);
-                        throw e;
-                    }
-                });
-
-                // 主数据写入成功后，才继续同步缓存并发送计数消息。
-                if (Objects.nonNull(insertRows) && insertRows > 0) {
+                // 只有本次提交的新行才更新缓存和计数。
+                List<CommentBO> commentBOS = writer.write(publishCommentMqDTOS);
+                if (!commentBOS.isEmpty()) {
                     List<CountPublishCommentMqDTO> dtos = commentBOS.stream()
                             .map(commentBO -> CountPublishCommentMqDTO.builder()
                                     .level(commentBO.getLevel())

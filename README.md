@@ -16,6 +16,13 @@ Aurora 是一个内容分享社区，支持笔记、评论、点赞、收藏、�
 - [课程表结构升级](database/mysql/05-campus-schema.sql) · [本地演示数据](database/mysql/06-campus-demo.sql) · [多表查询](database/mysql/07-campus-queries.sql)
 - [前端运行与交互](frontend/README.md) · [接口对照检查](tests/contract_check.py) · [数据库回归测试](tests/mysql_check.py)
 
+## 复现实验和检查修订
+
+1. [从空库准备正式样例](database/experiment/README.md) · [环境变量](.env.example) · [依赖、服务顺序和端口](docs/真实联调与验收.md) · [前端启动](frontend/README.md)。
+2. 初始建表、导入及视图维护都用部署账户。MySQL 8.0.18 以上的独立教学库执行 01–07 后，可用管理员在交互式 mysql 客户端运行 [app-user.sql](database/deploy/app-user.sql) 一次。若已有同名账户，先核对现有配置，勿重复创建或覆盖。脚本仅供回环 TCP 连接，创建账户后会显示随机口令，避免将输出写入日志或截图。
+3. 将 `MYSQL_USERNAME` 设为 `aurora`，把首次返回的口令填入本机的 `MYSQL_PASSWORD`。业务库和 Leaf 数据源的主机均填 `127.0.0.1`。在新终端从仓库根目录执行 `mysql --protocol=TCP -h 127.0.0.1 -P 13307 -u aurora -p`，按实际端口调整，进入后执行 `SOURCE database/deploy/check-user.sql`。核对生效账户、两库读写权限和示例查询。正式库有 10 篇公开笔记，基础库为 3 篇。
+4. 正式库用 [10-snapshot.sql](database/experiment/10-snapshot.sql) 保存演示前后快照。另见[功能变更及回归步骤](docs/课程版复测.md)。正式库与批量实验库分开使用。
+
 ## 从这里开始
 
 1. 使用 JDK 17 或更高版本和 Maven 3.9，在 IDEA 中打开 `backend/pom.xml`。在仓库根目录执行 `mvn -f backend/pom.xml -DskipTests compile` 编译后端。
@@ -41,7 +48,7 @@ Aurora 是一个内容分享社区，支持笔记、评论、点赞、收藏、�
 
 - 用户和笔记服务依赖 MySQL、Redis 和服务发现。发号服务还需 Leaf 数据库和 ZooKeeper，正文由 KV 服务访问 Cassandra，异步消息通过 RocketMQ 传递。
 - 文件上传可使用 MinIO。搜索服务需要 Elasticsearch，增量同步涉及 Canal。数据校对涉及 XXL-JOB。按需要开启模块。
-- 本机已联调 11 个应用服务。使用 `node tests/live_browser.cjs` 复测真实登录与详情页，隔离演示库可用 `node tests/live_flow.cjs --write-demo` 测试写入和异步汇总。两套命令的运行条件和数据保留范围见联调说明。
+- 基础样例的历史记录覆盖 11 个应用服务。本轮复测范围见[课程版复测](docs/课程版复测.md)。使用 `node tests/live_browser.cjs` 复测真实登录与详情页，隔离演示库可用 `node tests/live_flow.cjs --write-demo` 测试写入和异步汇总。两套命令的运行条件和数据保留范围见联调说明。
 
 ## 协作
 

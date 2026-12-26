@@ -49,7 +49,7 @@ async function main() {
   const downloaded = await fetch(cover, { signal: AbortSignal.timeout(15000), redirect: 'error' })
   assert(downloaded.ok && file.equals(Buffer.from(await downloaded.arrayBuffer())), 'Object store returned different bytes')
   const note = { title: label + ' 双话题笔记', content: '正文来自 Cassandra。', imgUris: [cover],
-    channelId: 1, type: 0, topicIds: [11, 12], newTopicNames: [] }
+    channelId: 1, type: 0, topics: [11, 12] }
   const id = await post('/note/note/publish', note, author)
   assert.equal(typeof id, 'string')
   assert.match(id, /^\d+$/)
@@ -67,12 +67,13 @@ async function main() {
     assert.equal(row.content, note.content)
     assert.equal(String(row.id), id)
     assert.equal(String(row.creatorId), '101')
-    assert.equal(row.topics.length, 2)
+    assert.deepEqual(row.topics.map(t => Number(t.id)), [11, 12])
     await until('new search document', async () => (await search()).some(n => n.noteId === id))
-    const edited = { ...note, id, title: label + ' 编辑后', content: '更新后的正文。' }
+    const edited = { id, type: note.type, imgUris: note.imgUris, title: label + ' 编辑后', content: '更新后的正文。' }
     await post('/note/note/update', edited, reader, false)
     await post('/note/note/update', edited, author)
     assert.equal((await detail()).content, edited.content)
+    assert.deepEqual((await detail()).topics.map(t => Number(t.id)), [11, 12])
     await until('indexed title', async () => (await search()).some(n => n.noteId === id && n.title === edited.title))
     console.log('PASS upload, publish, detail, ownership, edit and search propagation', id)
     const main = await post('/comment/comment/publish', { noteId: id, content: '主评论' }, reader)

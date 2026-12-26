@@ -22,6 +22,8 @@ public interface CommentDOMapper {
 
     List<CommentDO> selectByCommentIds(@Param("commentIds") List<Long> commentIds);
 
+    List<CommentDO> lockByIds(@Param("ids") List<Long> ids);
+
     int batchInsert(@Param("comments") List<CommentBO> comments);
 
     Long selectChildCommentTotalById(Long commentId);

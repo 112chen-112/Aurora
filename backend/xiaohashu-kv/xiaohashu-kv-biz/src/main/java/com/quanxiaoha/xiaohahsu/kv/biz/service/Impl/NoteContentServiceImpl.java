@@ -11,6 +11,7 @@ import com.quanxiaoha.xiaohashu.kv.dto.resp.FindNoteContentRespDTO;
 import jakarta.annotation.Resource;
 import org.springframework.stereotype.Service;
 
+import com.quanxiaoha.xiaohahsu.kv.biz.enums.ResponseCodeEnum;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -39,6 +40,7 @@ public class NoteContentServiceImpl implements NoteContentService {
         String uuid = findNoteContentReqDTO.getUuid();
 
         Optional<NoteContentDO> optional = noteContentRepository.findById(UUID.fromString(uuid));
+        if (optional.isEmpty()) return Response.fail(ResponseCodeEnum.NOTE_CONTENT_NOT_FOUND);
         NoteContentDO contentDO = optional.get();
         FindNoteContentRespDTO r = FindNoteContentRespDTO.builder()
                 .content(contentDO.getContent())

@@ -9,6 +9,8 @@ import com.quanxiaoha.xiaohashu.kv.dto.resp.FindNoteContentRespDTO;
 import jakarta.annotation.Resource;
 import org.springframework.stereotype.Component;
 
+import com.quanxiaoha.framework.common.exception.BizException;
+import com.quanxiaoha.xiaohashu.note.biz.enums.ResponseCodeEnum;
 import java.util.Objects;
 
 @Component
@@ -41,10 +43,17 @@ public class KeyValueRpcService {
     public String findNoteContent(String uuid)
     {
         FindNoteContentReqDTO findNoteContentReqDTO = FindNoteContentReqDTO.builder().uuid(uuid).build();
-        Response<FindNoteContentRespDTO> r = keyValueFeignApi.findNoteById(findNoteContentReqDTO);
-        if(Objects.isNull(r)||!r.isSuccess()||Objects.isNull(r.getData()))
-        {
-            return null;
+        Response<FindNoteContentRespDTO> r;
+        try {
+            r = keyValueFeignApi.findNoteById(findNoteContentReqDTO);
+        } catch (feign.FeignException ex) {
+            throw new BizException(ResponseCodeEnum.CONTENT_UNAVAILABLE);
+        }
+        if (r != null && !r.isSuccess() && "KV-20000".equals(r.getErrorCode())) {
+            throw new BizException(ResponseCodeEnum.CONTENT_MISSING);
+        }
+        if (r == null || !r.isSuccess() || r.getData() == null || r.getData().getContent() == null) {
+            throw new BizException(ResponseCodeEnum.CONTENT_UNAVAILABLE);
         }
         return r.getData().getContent();
     }

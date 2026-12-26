@@ -25,34 +25,47 @@ public class NoteCatalog {
         if (req.getTopicId() != null || req.getTopicIds() != null || req.getNewTopicNames() != null) {
             throw new BizException(ResponseCodeEnum.PARAM_NOT_VALID);
         }
-        List<Long> ids = new ArrayList<>();
-        List<String> names = new ArrayList<>();
+        checkChannel(req.getChannelId());
+        Set<Long> selected = new LinkedHashSet<>();
         for (var item : req.getTopics()) {
-            if (item != null && item.isIntegralNumber() && item.canConvertToLong()) ids.add(item.longValue());
-            else if (item != null && item.isTextual()) names.add(item.textValue());
-            else throw new BizException(ResponseCodeEnum.PARAM_NOT_VALID);
+            if (item != null && item.isIntegralNumber() && item.canConvertToLong()) {
+                selected.add(item.longValue());
+            } else if (item != null && item.isTextual()) {
+                selected.add(resolveName(item.textValue()));
+            } else {
+                throw new BizException(ResponseCodeEnum.PARAM_NOT_VALID);
+            }
         }
-        return resolve(req.getChannelId(), ids, names, null);
+        return activeTopics(selected);
     }
 
+    // 兼容旧客户端的两组参数。旧格式只提供组内顺序。
     public List<Topic> resolve(Long channelId, List<Long> ids, List<String> names, Long legacyId) {
+        checkChannel(channelId);
+        Set<Long> selected = new LinkedHashSet<>();
+        if (ids != null) selected.addAll(ids);
+        else if (legacyId != null) selected.add(legacyId);
+        if (names != null) for (String raw : names) selected.add(resolveName(raw));
+        return activeTopics(selected);
+    }
+
+    private void checkChannel(Long channelId) {
         if (channelId != null && db.queryForObject(
                 "SELECT COUNT(*) FROM t_channel WHERE id=? AND is_deleted=0", Integer.class, channelId) == 0) {
             throw new BizException(ResponseCodeEnum.PARAM_NOT_VALID);
         }
-        Set<Long> selected = new LinkedHashSet<>();
-        if (ids != null) selected.addAll(ids);
-        else if (legacyId != null) selected.add(legacyId);
-        if (names != null) {
-            for (String raw : names) {
-                String name = raw == null ? "" : raw.strip();
-                if (name.isEmpty() || name.codePointCount(0, name.length()) > 12) {
-                    throw new BizException(ResponseCodeEnum.PARAM_NOT_VALID);
-                }
-                db.update("INSERT INTO t_topic(name) VALUES(?) ON DUPLICATE KEY UPDATE id=id", name);
-                selected.add(db.queryForObject("SELECT id FROM t_topic WHERE name=?", Long.class, name));
-            }
+    }
+
+    private Long resolveName(String raw) {
+        String name = raw == null ? "" : raw.strip();
+        if (name.isEmpty() || name.codePointCount(0, name.length()) > 12) {
+            throw new BizException(ResponseCodeEnum.PARAM_NOT_VALID);
         }
+        db.update("INSERT INTO t_topic(name) VALUES(?) ON DUPLICATE KEY UPDATE id=id", name);
+        return db.queryForObject("SELECT id FROM t_topic WHERE name=?", Long.class, name);
+    }
+
+    private List<Topic> activeTopics(Set<Long> selected) {
         if (selected.size()>10) throw new BizException(ResponseCodeEnum.PARAM_NOT_VALID);
         List<Topic> result = new ArrayList<>();
         for (Long id : selected) {

@@ -15,6 +15,8 @@ public enum ResponseCodeEnum implements BaseExceptionInterface {
     PARAM_NOT_VALID("NOTE-10001", "参数错误"),
 
     // ----------- 业务异常状态码 -----------
+    CONTENT_MISSING("NOTE-20012", "未找到该笔记的正文，请刷新后重试"),
+    CONTENT_UNAVAILABLE("NOTE-20013", "正文服务暂时不可用，请稍后重试"),
     NOTE_NOT_FOUND("NOTE-20002", "笔记不存在"),
     NOTE_PRIVATE("NOTE-20003", "作者已将该笔记设置为仅自己可见"),
     NOTE_UPDATE_FAIL("NOTE-20004", "笔记更新失败"),

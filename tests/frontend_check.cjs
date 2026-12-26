@@ -18,6 +18,7 @@ async function run() {
   const other = { ...note, id: '202', title: '自习室选座指南', creatorId: '102', cover: '/campus/202.svg' }
   let deleted = false
   let deletedReply = false
+  let commentLiked = true
   let rejectLike = true
   let failList = true
   let pending = true
@@ -41,7 +42,7 @@ async function run() {
     const list = rows => ok(rows, { pageNo: 1, totalCount: rows.length, totalPage: rows.length ? 1 : 0 })
     switch (api) {
       case '/note/channel/list': return ok([{ id: 1, name: '校园生活' }])
-      case '/note/topic/list': return ok(body.keyword === '学习' ? [{ id: 12, name: '学习交流' }] : [])
+      case '/note/topic/list': return ok(body.keyword === '学习' ? [{ id: '12', name: '学习交流' }] : [])
       case '/note/discover/note/list':
         if (failList) { failList = false; return fail() }
         return list(deleted ? [other] : [note, other])
@@ -54,8 +55,28 @@ async function run() {
           content: '这里有窗景', collectTotal: 0, commentTotal: 0, topics: [{ name: '校园生活', id: 11 }] })
       }
       case '/note/note/isLikedAndCollectedData': return ok({ isLiked: note.liked, isCollected: false, following: false })
+      case '/search/search/note':
+      case '/search/search/user': {
+        const totalCount = Number(body.keyword)
+        const start = (body.pageNo - 1) * 10
+        const data = Array.from({ length: Math.min(10, totalCount - start) }, (_, i) => {
+          const id = String(500 + start + i)
+          return api.endsWith('/user')
+            ? { ...author, userId: id, nickname: '用户' + id }
+            : { ...note, noteId: id, title: '笔记' + id }
+        })
+        return ok(data, { pageNo: body.pageNo, totalCount, pageSize: 10, totalPage: Math.ceil(totalCount / 10) })
+      }
+      case '/comment/comment/unlike':
+        if (!commentLiked) return fail()
+        commentLiked = false
+        return ok()
+      case '/comment/comment/like':
+        if (commentLiked) return fail()
+        commentLiked = true
+        return ok()
       case '/comment/comment/list': return list([{
-        commentId: '301', userId: '102', nickname: '云帆', content: '几点看日落？', childCommentTotal: deletedReply ? 0 : 1, likeTotal: 0,
+        commentId: '301', userId: '102', nickname: '云帆', content: '几点看日落？', childCommentTotal: deletedReply ? 0 : 1, liked: commentLiked, likeTotal: commentLiked ? 2 : 1,
         firstReplyComment: deletedReply ? null : { commentId: '302', userId: '101', nickname: '星野', content: '下午五点', likeTotal: 0 }
       }])
       case '/relation/relation/follow':
@@ -120,6 +141,19 @@ async function run() {
     await page.locator('.note-card img').first().click()
     await exact('几点看日落？').waitFor()
     await exact('下午五点').waitFor()
+    const heart = page.locator('.interactions button').first()
+    assert.equal(await heart.getAttribute('aria-pressed'), 'true')
+    await heart.click()
+    await page.locator('.interactions button[aria-pressed=false]').first().filter({ hasText: '1' }).waitFor()
+    assert.equal(last('/comment/unlike').body.commentId, '301')
+    await page.mouse.click(14, 200)
+    await page.locator('h1.title').waitFor({ state: 'hidden' })
+    await page.locator('.note-card img').first().click()
+    await exact('几点看日落？').waitFor()
+    assert.equal(await heart.getAttribute('aria-pressed'), 'false')
+    await heart.click()
+    await page.locator('.interactions button[aria-pressed=true]').first().filter({ hasText: '2' }).waitFor()
+    assert.equal(last('/comment/like').body.commentId, '301')
     assert.equal(await page.getByRole('button', { name: '删除评论', exact: true }).count(), 1)
     await button('删除评论').click()
     await button('确认删除评论').click()
@@ -139,7 +173,7 @@ async function run() {
     assert.equal(last('/update').body.id, note.id)
     assert.deepEqual(last('/update').body.imgUris, [note.cover])
     await page.locator('svg[aria-label="笔记点赞"].animate-like').click()
-    await page.locator('.note-card button[aria-pressed=false]').first().waitFor()
+    await page.locator('.note-card').first().locator('button[aria-pressed=false]').waitFor()
     assert.equal((await like.innerText()).trim(), '2')
     await page.locator('svg[aria-label="笔记收藏"].animate-unlike').click()
     await page.locator('svg[aria-label="笔记收藏"].animate-like').waitFor()
@@ -173,19 +207,44 @@ async function run() {
     await exact('选择频道').click()
     await exact('校园生活').last().click()
     const topic = page.getByPlaceholder(/添加话题/)
+    await topic.fill('期末')
+    await topic.press('Enter')
     await topic.fill('学习')
     await page.locator('span:not([title])').filter({ hasText: /^学习交流$/ }).last().click()
-    await topic.fill('期末')
+    await topic.fill('自习')
     await topic.press('Enter')
     await button('发布笔记').click()
     await page.waitForURL('**/discover')
     const published = last('/note/publish')
     assert.equal(published.token, 'Bearer fixture-token')
     assert.equal(published.body.channelId, 1)
-    assert.deepEqual(published.body.topicIds, [12])
-    assert.deepEqual(published.body.newTopicNames, ['期末'])
+    assert.deepEqual(published.body.topics, ['期末', 12, '自习'])
+    assert.equal(published.body.topicIds, undefined)
+    assert.equal(published.body.newTopicNames, undefined)
+
+    // 两个搜索页签都使用服务端的 10 条分页。检查尾页、请求次数与去重。
+    for (const total of [0, 10, 11, 21]) {
+      await page.goto('http://aurora.test/search?keyword=' + total)
+      for (const kind of ['note', 'user']) {
+        if (kind === 'user') await exact('用户').first().click()
+        const requests = () => calls.filter(c => c.api === '/search/search/' + kind && c.body.keyword === String(total))
+        const pages = Math.max(1, Math.ceil(total / 10))
+        const cards = page.locator(kind === 'user' ? '.user-card' : '.note-card')
+        if (total === 0) {
+          await exact('未搜索到相关结果').waitFor()
+        } else {
+          for (let p = 1; p < pages; p++) {
+            await cards.nth(p * 10 - 1).waitFor()
+            await button('加载更多').click()
+          }
+          await page.locator('.bottom-line').waitFor()
+        }
+        assert.equal(await cards.count(), total)
+        assert.deepEqual(requests().map(c => c.body.pageNo), Array.from({ length: pages }, (_, i) => i + 1))
+      }
+    }
     assert.deepEqual(errors, [])
-    console.log('PASS browser fixtures: retry, login, profile, like failure/success, edit, unlike, collect, delete, ownership, comment delete/post, follow/unfollow, analytics, publish.')
+    console.log('PASS browser fixtures: retry, login, profile, like failure/success, edit, unlike, collect, delete, ownership, comment delete/post, follow/unfollow, analytics, ordered topics, comment liked state, search pagination.')
   } catch (err) {
     console.error('Page errors:', errors, 'Requests:', calls.map(c => c.api).join(' '))
     console.error((await page.locator('body').innerText()).slice(-460))

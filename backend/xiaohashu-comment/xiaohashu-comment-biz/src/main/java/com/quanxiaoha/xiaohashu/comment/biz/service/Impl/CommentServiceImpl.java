@@ -32,6 +32,7 @@ import com.quanxiaoha.xiaohashu.comment.biz.rpc.DistributedIdGeneratorRpcService
 import com.quanxiaoha.xiaohashu.comment.biz.rpc.KeyValueRpcService;
 import com.quanxiaoha.xiaohashu.comment.biz.rpc.UserRpcService;
 import com.quanxiaoha.xiaohashu.comment.biz.service.CommentService;
+import com.quanxiaoha.xiaohashu.comment.biz.service.CommentPageLikes;
 import com.quanxiaoha.xiaohashu.kv.dto.req.FindCommentContentReqDTO;
 import com.quanxiaoha.xiaohashu.kv.dto.resp.FindCommentContentRspDTO;
 import com.quanxiaoha.xiaohashu.user.dto.resp.FindUserByIdRespDTO;
@@ -65,6 +66,9 @@ public class CommentServiceImpl implements CommentService {
 
     @Resource
     private JdbcTemplate db;
+
+    @Resource
+    private CommentPageLikes pageLikes;
 
     public static void evictLocalComments(Collection<Long> ids) {
         LOCAL_CACHE.invalidateAll(ids);
@@ -132,7 +136,8 @@ public class CommentServiceImpl implements CommentService {
         PublishCommentMqDTO dto = PublishCommentMqDTO.builder()
                 .noteId(publishCommentReqVO.getNoteId())
                 .content(content)
-                .createTime(LocalDateTime.now())
+                .contentUuid(StringUtils.isBlank(content) ? null : UUID.randomUUID().toString())
+                .createTime(LocalDateTime.now().withNano(0))
                 .creatorId(creatorId)
                 .imageUrl(imageUrl)
                 .replyCommentId(publishCommentReqVO.getReplyCommentId())
@@ -253,7 +258,7 @@ public class CommentServiceImpl implements CommentService {
                  childCommentRspVOS = childCommentRspVOS.stream().sorted(Comparator.comparing(FindChildCommentItemRspVO::getCommentId)).collect(Collectors.toList());
 
 //                到此为止，所有数据全部找齐，返回：
-                return PageResponse.success(childCommentRspVOS,pageNo,count,pageSize);
+                return PageResponse.success(pageLikes.children(LoginUserContextHolder.getUserId(), childCommentRspVOS), pageNo, count, pageSize);
             }
 
             
@@ -263,7 +268,7 @@ public class CommentServiceImpl implements CommentService {
         //否则：走数据库
         List<CommentDO> childCommentDOS = commentDOMapper.selectChildPageList(parentCommentId, offset, pageSize);
         if (!childCommentDOS.isEmpty()) getChildCommentDataAndSync2Redis(childCommentDOS, childCommentRspVOS);
-        return PageResponse.success(childCommentRspVOS, pageNo, count, pageSize);
+        return PageResponse.success(pageLikes.children(LoginUserContextHolder.getUserId(), childCommentRspVOS), pageNo, count, pageSize);
 
     }
 
@@ -635,7 +640,7 @@ public class CommentServiceImpl implements CommentService {
                             setCommentCountData(r,localCacheExpiredCommentIds);
                         }
                         //直接返回
-                        return PageResponse.success(r, pageNo, count, pageSize);
+                        return PageResponse.success(pageLikes.roots(LoginUserContextHolder.getUserId(), r), pageNo, count, pageSize);
                     }
 
                     //否则，继续从redis中查询
@@ -678,7 +683,7 @@ public class CommentServiceImpl implements CommentService {
 
                     syncCommentDetail2LocalCache(r);
 
-                    return PageResponse.success(r, pageNo, count, pageSize);
+                    return PageResponse.success(pageLikes.roots(LoginUserContextHolder.getUserId(), r), pageNo, count, pageSize);
 
                 }
 
@@ -688,7 +693,7 @@ public class CommentServiceImpl implements CommentService {
             getCommentDataAndSync2Redis(firstLevelCommentDOS,noteId,r);
         }
         syncCommentDetail2LocalCache(r);
-        return PageResponse.success(r, pageNo, count, pageSize);
+        return PageResponse.success(pageLikes.roots(LoginUserContextHolder.getUserId(), r), pageNo, count, pageSize);
 
     }
 

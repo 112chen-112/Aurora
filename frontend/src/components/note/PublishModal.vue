@@ -977,16 +977,18 @@ const handlePublish = async () => {
   
   try {
     if (selectedTopics.value.length > 10) return message.show('最多选择 10 个话题')
-    const topicIds = selectedTopics.value.filter(t => t.id != null).map(t => t.id)
-    const newTopicNames = selectedTopics.value.filter(t => t.id == null).map(t => t.name.trim())
+    // 数字表示现有话题，字符串表示新名称，保留两者的交错顺序。
+    const topics = selectedTopics.value.map(t => t.id == null ? t.name.trim() : Number(t.id))
+    if (topics.some(t => typeof t === 'number' && !Number.isSafeInteger(t))) {
+      return message.show('话题编号无效，请重新选择')
+    }
 
-    // 准备发布数据
     const noteData = {
       type: noteType.value === 'video' ? 1 : 0, // 0 图文，1视频
       title: title.value.trim(),
       content: content.value.trim(),
       channelId: selectedChannel.value.id,
-      topicIds, newTopicNames
+      topics
     }
     
     // 根据笔记类型添加不同的文件字段

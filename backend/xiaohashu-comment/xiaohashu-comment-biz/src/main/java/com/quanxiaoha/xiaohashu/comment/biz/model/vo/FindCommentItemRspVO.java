@@ -10,7 +10,7 @@ import lombok.NoArgsConstructor;
 @Data
 @AllArgsConstructor
 @NoArgsConstructor
-@Builder
+@Builder(toBuilder = true)
 public class FindCommentItemRspVO {
 
     /**
@@ -54,6 +54,9 @@ public class FindCommentItemRspVO {
      * 被点赞数
      */
     private Long likeTotal;
+
+    // 只在出参副本上设置，公共缓存不存观看者状态。
+    private boolean liked;
 
     /**
      * 二级评论总数

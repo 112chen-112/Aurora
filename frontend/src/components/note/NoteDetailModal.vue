@@ -443,15 +443,17 @@ function withFirstReply(row) {
   return { ...row, childComments: row.childComments ?? (row.firstReplyComment ? [row.firstReplyComment] : []) }
 }
 
+let commentView = 0
 const loadMoreComments = () => {
   console.log('加载更多评论')
   if (currCommentPageNo.value >= totalCommentPage.value || isLoadingMoreComments.value) return
   
   isLoadingMoreComments.value = true
+  const view = commentView
   const nextPage = currCommentPageNo.value + 1
   
   getCommentList(currNoteId.value, nextPage).then(res => {
-    console.log('加载更多评论结果:', res)
+    if (view !== commentView) return
     if (res.success) {
       // 过滤掉可能重复的评论
       const existingCommentIds = new Set(comments.value.map(c => c.commentId))
@@ -464,7 +466,7 @@ const loadMoreComments = () => {
       totalCommentPage.value = res.totalPage
     }
   }).finally(() => {
-    isLoadingMoreComments.value = false
+    if (view === commentView) isLoadingMoreComments.value = false
   })
 }
 
@@ -555,7 +557,13 @@ const onCancel = () => {
 }
 
 // 监听模态框可见性变化
-watch(() => props.visible, (newVisible, _, onCleanup) => {
+// 登录或切换用户后重新取状态，丢弃上一位查看者尚未返回的分页结果。
+watch([() => props.visible, () => userStore.token], ([newVisible], _, onCleanup) => {
+  commentView++
+  comments.value = []
+  currCommentPageNo.value = 1
+  totalCommentPage.value = 1
+  isLoadingMoreComments.value = false
   let active = true
   onCleanup(() => { active = false })
   detailLoaded.value = false
@@ -595,10 +603,7 @@ watch(() => props.visible, (newVisible, _, onCleanup) => {
     // 模态框关闭时重置数据
     currNote.value = {}
     currNoteId.value = ''
-    comments.value = []
     commentTotal.value = 0
-    currCommentPageNo.value = 1
-    totalCommentPage.value = 1
     commentContent.value = ''
     commentImage.value = ''
     replyTo.value = null
@@ -958,7 +963,6 @@ async function toggleInteraction(state, pending, field, add, remove) {
 
 // 添加评论点赞处理函数
 const handleCommentLike = async ({ comment, liked, done }) => {
-  let success = false
   try {
     if (!isLoggedIn.value) {
       showLoginModal.value = true
@@ -966,12 +970,12 @@ const handleCommentLike = async ({ comment, liked, done }) => {
     }
     const res = await (liked ? likeComment(comment.commentId) : unlikeComment(comment.commentId))
     if (!res.success) return message.show(res.message || '评论操作失败')
+    comment.liked = liked
     comment.likeTotal = Math.max(0, Number(comment.likeTotal || 0) + (liked ? 1 : -1))
-    success = true
   } catch {
     // 失败时不改变点赞状态。
   } finally {
-    done(success)
+    done()
   }
 }
 

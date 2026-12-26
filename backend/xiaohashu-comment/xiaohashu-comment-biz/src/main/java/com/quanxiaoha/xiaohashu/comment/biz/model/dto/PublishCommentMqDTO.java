@@ -43,4 +43,7 @@ public class PublishCommentMqDTO {
 
     private Long commentId;
 
+    // 由生产者分配，消息重投仍然指向同一正文。
+    private String contentUuid;
+
 }

@@ -50,8 +50,10 @@
       <div class="flex items-center gap-2 text-gray-500 text-[12px] interactions">
         
         <!-- 点赞 -->
-        <div 
+        <button type="button" :disabled="pending"
           class="flex items-center gap-1 cursor-pointer hover:text-gray-800 ml-[2px]"
+          :aria-pressed="isLiked"
+          :aria-label="isLiked ? '取消评论点赞' : '点赞评论'"
           @click="toggleLike"
         >
           <svg 
@@ -64,7 +66,7 @@
             <path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z" stroke-width="2"/>
           </svg>
           <span :class="{ 'text-[#ff2442]': isLiked }">{{ comment.likeTotal }}</span>
-        </div>
+        </button>
 
         <!-- 回复 -->
         <div 
@@ -121,7 +123,7 @@
 </template>
 
 <script setup>
-import { ref } from 'vue'
+import { computed, ref } from 'vue'
 import { useUserStore } from '@/stores/user'
 import defaultAvatar from '@/assets/avatar.png'
 import ImagePreview from '@/components/common/ImagePreview.vue'
@@ -139,7 +141,7 @@ const props = defineProps({
 })
 
 const showPreview = ref(false)
-const isLiked = ref(false)
+const isLiked = computed(() => !!props.comment.liked)
 const pending = ref(false)
 
 const emit = defineEmits(['reply', 'expand-replies', 'like', 'delete'])
@@ -159,8 +161,7 @@ const toggleLike = () => {
   const liked = !isLiked.value
   emit('like', {
     comment: props.comment, liked,
-    done(success) {
-      if (success) isLiked.value = liked
+    done() {
       pending.value = false
     }
   })

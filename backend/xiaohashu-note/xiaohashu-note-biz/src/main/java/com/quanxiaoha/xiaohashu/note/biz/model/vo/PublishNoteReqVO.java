@@ -34,7 +34,7 @@ public class PublishNoteReqVO {
 
     private Long topicId;
 
-    // 兼容原版 Vue 的混合数组，整数为已有 ID，字符串为新名称。
+    // 按选择顺序提交混合数组，整数为已有 ID，字符串为新名称。
     @Size(max=10)
     private List<JsonNode> topics;
 

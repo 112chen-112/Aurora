@@ -36,10 +36,12 @@ npm run dev
 | 发现与筛选 | `/note/channel/list`、`/note/discover/note/list` | 区分无结果与加载失败，支持重试 |
 | 密码登录 | `/auth/login`、`/user/user/profile` | 登录类型 2，用户资料来自数据库 |
 | 个人页 | `/note/profile/note/list` | 类型 1、2、3 分别为发布、收藏、点赞 |
-| 多话题图文 | `/oss/file/upload`、`/note/topic/list`、`/note/note/publish` | 上传返回可访问地址，提交频道、已有话题和新话题 |
+| 多话题图文 | `/oss/file/upload`、`/note/topic/list`、`/note/note/publish` | 上传返回可访问地址，按选择顺序提交频道和混合话题数组 `topics` |
 | 笔记详情 | `/note/note/detail`、`/note/note/isLikedAndCollectedData` | 详情返回话题、正文及明细计数 |
 | 作者操作 | `/note/note/update`、`/note/note/delete` | 编辑标题与正文，删除需确认，后端校验作者 |
 | 关注与取消 | `/relation/relation/follow`、`/relation/relation/unfollow` | 分别传 `followUserId` 和 `unfollowUserId`。关注状态以当前登录者为准 |
+| 评论点赞 | `/comment/comment/list`、`/comment/comment/child/list`、`/comment/comment/like`、`/comment/comment/unlike` | 主评、首条回复和展开后的回复均按当前用户的 `liked` 渲染，刷新后可撤销 |
+| 搜索 | `/search/search/note`、`/search/search/user` | 请求页码从 1 开始。按响应中的 `pageNo` 和 `totalPage` 判断下一页，可滚动或点击加载更多 |
 | 删除评论 | `/comment/comment/delete` | 传 `commentId`，仅评论作者可操作。确认后连同该条评论下的回复一起删除 |
 | 互动分析 | `/note/analytics/overview` | 登录后进入 `/overview`，查看公开笔记排行、话题和统计差异 |
 

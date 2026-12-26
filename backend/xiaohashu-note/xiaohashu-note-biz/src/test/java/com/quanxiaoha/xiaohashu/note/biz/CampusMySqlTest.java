@@ -112,6 +112,35 @@ class CampusMySqlTest {
     }
 
     @Test
+    void mixedTopicsKeepFirstOccurrenceAndSnapshot() throws Exception {
+        var input = json.readValue("""
+                {"channelId":1,"topics":["期末",12,"自习",12," 期末 ","学习交流"]}
+                """, PublishNoteReqVO.class);
+        tx.executeWithoutResult(s -> {
+            var topics = catalog.resolveForPublish(input);
+            assertEquals(List.of("期末", "学习交流", "自习"), topics.stream().map(NoteCatalog.Topic::name).toList());
+            catalog.bind(201L, 1L, topics);
+            assertEquals(topics, catalog.topics(201L));
+            input.setTopicIds(List.of(11L));
+            assertThrows(BizException.class, () -> catalog.resolveForPublish(input));
+            s.setRollbackOnly();
+        });
+    }
+
+    @Test
+    void missingAndUnavailableBodyAreDistinct() {
+        var client = mock(com.quanxiaoha.xiaohashu.kv.api.KeyValueFeignApi.class);
+        var kv = new KeyValueRpcService();
+        ReflectionTestUtils.setField(kv, "keyValueFeignApi", client);
+        doReturn(com.quanxiaoha.framework.common.response.Response.fail("KV-20000", "不存在"))
+                .doReturn(com.quanxiaoha.framework.common.response.Response.fail("KV-10000", "服务异常"))
+                .when(client).findNoteById(any());
+        String key = UUID.randomUUID().toString();
+        assertEquals("NOTE-20012", assertThrows(BizException.class, () -> kv.findNoteContent(key)).getErrorCode());
+        assertEquals("NOTE-20013", assertThrows(BizException.class, () -> kv.findNoteContent(key)).getErrorCode());
+    }
+
+    @Test
     void cancelAndReactivate() {
         tx.executeWithoutResult(status -> {
             var likes = sessions.getMapper(NoteLikeDOMapper.class);
@@ -164,9 +193,12 @@ class CampusMySqlTest {
         ReflectionTestUtils.setField(service, "redisTemplate", mock(RedisTemplate.class, RETURNS_DEEP_STUBS));
         try {
             var create = PublishNoteReqVO.builder().title("新笔记").type(0).imgUris(List.of("/campus/201.svg"))
-                    .channelId(2L).topicIds(List.of(11L, 12L)).build();
+                    .channelId(2L).topics(List.of(json.getNodeFactory().textNode("期末"),
+                            json.getNodeFactory().numberNode(12))).build();
             tx.executeWithoutResult(s -> assertTrue(service.publishNote(create).isSuccess()));
             assertEquals(2, catalog.topics(id).size());
+            assertEquals("期末", notes.selectByPrimaryKey(id).getTopicName());
+            assertEquals(catalog.topics(id).get(0).id(), notes.selectByPrimaryKey(id).getTopicId());
             assertEquals(2L, notes.selectByPrimaryKey(id).getChannelId());
             assertTrue(notes.selectByPrimaryKey(id).getIsContentEmpty());
             var update = UpdateNoteReqVO.builder().id(id).title("已修改").content("首版正文")
