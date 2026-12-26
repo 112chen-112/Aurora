@@ -2,6 +2,14 @@ package com.quanxiaoha.xiaohashu.comment.biz;
 
 import com.quanxiaoha.framework.common.util.JsonUtil;
 import com.quanxiaoha.xiaohashu.comment.biz.domain.mapper.CommentDOMapper;
+import com.quanxiaoha.xiaohashu.comment.biz.domain.mapper.CommentLikeDOMapper;
+import com.quanxiaoha.xiaohashu.comment.biz.model.dto.LikeUnlikeCommentMqDTO;
+import com.quanxiaoha.xiaohashu.comment.biz.service.CommentLikeBatchWriter;
+import com.quanxiaoha.xiaohashu.comment.biz.constants.MQConstants;
+import org.apache.rocketmq.client.producer.SendResult;
+import org.apache.rocketmq.client.producer.SendStatus;
+import org.apache.rocketmq.spring.core.RocketMQTemplate;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 import com.quanxiaoha.xiaohashu.comment.biz.model.bo.CommentBO;
 import com.quanxiaoha.xiaohashu.comment.biz.model.dto.PublishCommentMqDTO;
 import com.quanxiaoha.xiaohashu.comment.biz.model.vo.FindCommentItemRspVO;
@@ -30,6 +38,7 @@ class CampusCommentWriteMySqlTest {
     private JdbcTemplate db;
     private TransactionTemplate tx;
     private CommentBatchWriter writer;
+    private CommentLikeDOMapper likes;
     private KeyValueRpcService kv;
 
     @BeforeEach
@@ -41,11 +50,38 @@ class CampusCommentWriteMySqlTest {
         tx = new TransactionTemplate(new DataSourceTransactionManager(ds));
         var factory = new SqlSessionFactoryBean();
         factory.setDataSource(ds);
-        factory.setMapperLocations(new PathMatchingResourcePatternResolver().getResources("classpath:mapper/CommentDOMapper.xml"));
+        factory.setMapperLocations(new PathMatchingResourcePatternResolver().getResources("classpath:mapper/Comment*DOMapper.xml"));
         var sessions = new SqlSessionTemplate(Objects.requireNonNull(factory.getObject()));
+        likes = sessions.getMapper(CommentLikeDOMapper.class);
         kv = mock(KeyValueRpcService.class);
         when(kv.batchSaveCommentContent(anyList())).thenReturn(true);
         writer = new CommentBatchWriter(sessions.getMapper(CommentDOMapper.class), kv, tx);
+    }
+
+    @Test
+    void recountFollowsCommittedLikesAndRetriesFailedNotification() {
+        var mq = mock(RocketMQTemplate.class);
+        var service = new CommentLikeBatchWriter(likes, tx, mq);
+        var event = new LikeUnlikeCommentMqDTO(103L, 301L, 1, LocalDateTime.now());
+        var ok = new SendResult();
+        ok.setSendStatus(SendStatus.SEND_OK);
+        var seen = new ArrayList<Integer>();
+        when(mq.syncSend(eq(MQConstants.TOPIC_COUNT_COMMENT_LIKE_2_DB), anyString())).thenAnswer(invocation -> {
+            assertFalse(TransactionSynchronizationManager.isActualTransactionActive());
+            assertEquals("[{\"commentId\":301}]", invocation.getArgument(1, String.class));
+            seen.add(likes.selectCountByUserIdAndCommentId(103L, 301L));
+            return seen.size() == 1 ? null : ok;
+        });
+        assertEquals(0, likes.selectCountByUserIdAndCommentId(103L, 301L));
+        try {
+            assertThrows(IllegalStateException.class, () -> service.write(List.of(event)));
+            service.write(List.of(event));
+            event.setType(0);
+            service.write(List.of(event));
+            assertEquals(List.of(1, 1, 0), seen);
+        } finally {
+            db.update("DELETE FROM t_comment_like WHERE user_id=103 AND comment_id=301");
+        }
     }
 
     @Test

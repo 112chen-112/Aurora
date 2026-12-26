@@ -39,7 +39,6 @@ public interface MQConstants {
 
     String TOPIC_COMMENT_HEAT_UPDATE = "CommentHeatUpdateTopic";
 
-    String TOPIC_COMMENT_LIKE_OR_UNLIKE = "CommentLikeUnlikeTopic";
     String TOPIC_COUNT_COMMENT_LIKE_2_DB = "CountCommentLike2DBTTopic";
 
     /**

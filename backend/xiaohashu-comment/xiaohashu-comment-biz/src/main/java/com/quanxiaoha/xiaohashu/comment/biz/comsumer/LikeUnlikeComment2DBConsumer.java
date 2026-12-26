@@ -1,12 +1,10 @@
 package com.quanxiaoha.xiaohashu.comment.biz.comsumer;
 
-import cn.hutool.core.collection.CollUtil;
 import com.alibaba.nacos.shaded.com.google.common.collect.Lists;
 import com.google.common.util.concurrent.RateLimiter;
 import com.quanxiaoha.framework.common.util.JsonUtil;
 import com.quanxiaoha.xiaohashu.comment.biz.constants.MQConstants;
-import com.quanxiaoha.xiaohashu.comment.biz.domain.mapper.CommentLikeDOMapper;
-import com.quanxiaoha.xiaohashu.comment.biz.enums.LikeUnlikeCommentTypeEnum;
+import com.quanxiaoha.xiaohashu.comment.biz.service.CommentLikeBatchWriter;
 import com.quanxiaoha.xiaohashu.comment.biz.model.dto.LikeUnlikeCommentMqDTO;
 import jakarta.annotation.PreDestroy;
 import jakarta.annotation.Resource;
@@ -21,7 +19,6 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.stereotype.Component;
 
-import java.util.Collection;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -44,7 +41,7 @@ public class LikeUnlikeComment2DBConsumer {
     private DefaultMQPushConsumer consumer;
 
     @Resource
-    private CommentLikeDOMapper commentLikeDOMapper;
+    private CommentLikeBatchWriter writer;
 
     // 每秒创建 5000 个令牌
     private RateLimiter rateLimiter = RateLimiter.create(5000);
@@ -84,14 +81,13 @@ public class LikeUnlikeComment2DBConsumer {
                 List<LikeUnlikeCommentMqDTO> likeUnlikeCommentMqDTOS = Lists.newArrayList();
                 msgs.forEach(msg -> {
                     String tag = msg.getTags(); // Tag 标签
-                    String msgJson = new String(msg.getBody()); // 消息体 Json 字符串
+                    String msgJson = new String(msg.getBody(), java.nio.charset.StandardCharsets.UTF_8); // 消息体 Json 字符串
                     log.info("==> 【评论点赞、取消点赞】Consumer - Tag: {}, Received message: {}", tag, msgJson);
                     // Json 转 DTO
                     likeUnlikeCommentMqDTOS.add(JsonUtil.parseObjects(msgJson, LikeUnlikeCommentMqDTO.class));
 
                 });
 
-                // TODO:
                 Map<Long, List<LikeUnlikeCommentMqDTO>> commentIdAndListMap = likeUnlikeCommentMqDTOS.stream()
                         .collect(Collectors.groupingBy(LikeUnlikeCommentMqDTO::getCommentId));
 
@@ -113,7 +109,7 @@ public class LikeUnlikeComment2DBConsumer {
                 });
 
                 // 批量操作数据库
-                executeBatchSQL(finalLikeUnlikeCommentMqDTOS);
+                writer.write(finalLikeUnlikeCommentMqDTOS);
                 // 手动 ACK，告诉 RocketMQ 这批次消息消费成功
                 return ConsumeOrderlyStatus.SUCCESS;
             } catch (Exception e) {
@@ -136,29 +132,6 @@ public class LikeUnlikeComment2DBConsumer {
             } catch (Exception e) {
                 log.error("", e);
             }
-        }
-    }
-
-
-    private void executeBatchSQL(Collection<LikeUnlikeCommentMqDTO> values) {
-        // 过滤出点赞操作
-        List<LikeUnlikeCommentMqDTO> likes = values.stream()
-                .filter(op -> Objects.equals(op.getType(), LikeUnlikeCommentTypeEnum.LIKE.getCode()))
-                .toList();
-
-        // 过滤出取消点赞操作
-        List<LikeUnlikeCommentMqDTO> unlikes = values.stream()
-                .filter(op -> Objects.equals(op.getType(), LikeUnlikeCommentTypeEnum.UNLIKE.getCode()))
-                .toList();
-
-        // 取消点赞：批量删除
-        if (CollUtil.isNotEmpty(unlikes)) {
-            commentLikeDOMapper.batchDelete(unlikes);
-        }
-
-        // 点赞：批量新增
-        if (CollUtil.isNotEmpty(likes)) {
-            commentLikeDOMapper.batchInsert(likes);
         }
     }
 }
